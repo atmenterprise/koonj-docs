@@ -121,7 +121,13 @@ icon: "circle-question"
     Yes. Everything in the console is available through the REST API under `/api/v1`, with OpenAPI at `/v3/api-docs` and Swagger UI at `/swagger-ui/start`. See the [API guide](/api/overview).
   </Accordion>
   <Accordion title="Can I use Koonj with AI assistants?">
-    Yes. Koonj includes an MCP server for Claude Desktop, Cursor, Windsurf, and custom agents. See [Connect an MCP client](/api/mcp).
+    Yes. Koonj includes an MCP server for Claude Desktop, Cursor, Windsurf, and custom agents. Users can follow [Use Koonj with AI assistants](/guides/ai-assistants); developers can [build AI agents](/developers/ai-agents).
+  </Accordion>
+  <Accordion title="Can an AI assistant do more than I can?">
+    No. The assistant uses your personal access token, so it has exactly your permissions in one project. It can't purge files unless you can, and it only sees your own jobs.
+  </Accordion>
+  <Accordion title="Does Koonj send my data to an AI provider?">
+    Koonj doesn't call any AI service itself. When you connect an assistant, the results of the tools it calls, such as file names, paths, and metadata, go to that assistant and its model provider. Choose an assistant that meets your data policies.
   </Accordion>
   <Accordion title="Which notification channels are supported?">
     SMTP email, generic HMAC-signed webhooks, Slack, and Microsoft Teams.

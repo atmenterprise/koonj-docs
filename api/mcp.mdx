@@ -19,7 +19,7 @@ Koonj's Model Context Protocol (MCP) server lets a compatible client browse stor
 
 ## Configure the client
 
-Use the example under **Client configuration** in the console, or one of the examples below. Use the HTTPS origin of your Koonj deployment. The SSE endpoint is `/api/v1/mcp/sse`. The stream announces the session-specific message endpoint. Send `Authorization: Bearer <PAT>` with the stream request and message requests.
+Use the example under **Client configuration** in the console, or one of the examples below. Use the HTTPS origin of your Koonj deployment, or `http://localhost` for a local koonj CLI install. The SSE endpoint is `/api/v1/mcp/sse`. The stream announces the session-specific message endpoint. Send `Authorization: Bearer <PAT>` with the stream request and message requests.
 
 The project is part of the token. If your client sends `X-Koonj-Project`, use the same project ID. Keep the token in a private configuration or secret store and revoke it in **Personal Access Tokens** when you no longer need it. After an identity-provider role change, revoke existing tokens and issue replacements.
 
@@ -33,7 +33,7 @@ Each instance allows 512 open SSE sessions and 64 simultaneous MCP requests by d
 
 <Tabs>
   <Tab title="Claude Desktop">
-    Install Node.js 20 or later and use `mcp/mcp-bridge.mjs` from the deployment bundle. Add this entry under `mcpServers` in `claude_desktop_config.json`, using absolute paths:
+    Install Node.js 20 or later and use `mcp/mcp-bridge.mjs` from the deployment directory (`~/.koonj/deployment/mcp/mcp-bridge.mjs` on a koonj CLI install). Add this entry under `mcpServers` in `claude_desktop_config.json`, using absolute paths:
 
     ```json
     {
@@ -132,3 +132,8 @@ Search uses the project's `HOT`, `WARM`, and `COLD` thresholds and returns `arch
 ## Token lifecycle
 
 Tokens use your Koonj roles at issuance. Changes to Koonj role permissions and project membership apply to existing tokens immediately. Revocation stops new requests immediately, and the heartbeat closes open streams within about 20 seconds. Jobs already queued continue under the normal job controls.
+
+## Learn more
+
+- [Use Koonj with AI assistants](/guides/ai-assistants): what users can ask and how to connect an assistant.
+- [Build AI agents with Koonj](/developers/ai-agents): protocol details, tool arguments, token API, and agent patterns.

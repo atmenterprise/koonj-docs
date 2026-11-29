@@ -9,25 +9,6 @@
   },
   "favicon": "/logo/koonj-mark.svg",
   "navigation": {
-    "global": {
-      "anchors": [
-        {
-          "anchor": "Koonj source",
-          "icon": "github",
-          "href": "https://github.com/atmenterprise/koonj"
-        },
-        {
-          "anchor": "koonj CLI source",
-          "icon": "terminal",
-          "href": "https://github.com/atmenterprise/koonj-cli"
-        },
-        {
-          "anchor": "Releases",
-          "icon": "tag",
-          "href": "https://github.com/atmenterprise/koonj/releases"
-        }
-      ]
-    },
     "tabs": [
       {
         "tab": "Documentation",
@@ -75,6 +56,7 @@
             "pages": [
               "guides/user",
               "guides/administration",
+              "guides/ai-assistants",
               "guides/connect-storage"
             ]
           },
@@ -129,11 +111,12 @@
         "icon": "code",
         "groups": [
           {
-            "group": "API",
+            "group": "API and AI",
             "pages": [
               "api/overview",
               "api/endpoints",
-              "api/mcp"
+              "api/mcp",
+              "developers/ai-agents"
             ]
           },
           {
@@ -194,15 +177,10 @@
         "label": "Support",
         "href": "/support"
       }
-    ],
-    "primary": {
-      "type": "github",
-      "href": "https://github.com/atmenterprise/koonj"
-    }
+    ]
   },
   "footer": {
     "socials": {
-      "github": "https://github.com/atmenterprise",
       "website": "https://www.appsthatmatter.uk"
     }
   }

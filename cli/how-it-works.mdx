@@ -21,7 +21,7 @@ flowchart TD
   I --> J["Save koonj.json"]
 ```
 
-1. **Find the release.** The CLI reads a release's `manifest.json` from [GitHub Releases](https://github.com/atmenterprise/koonj/releases). If GitHub can't be reached, it uses the OCI copy on Docker Hub (`appsthatmatter/koonj-cli`). `KOONJ_RELEASES_URL` overrides both.
+1. **Find the release.** The CLI reads a release's `manifest.json` from GitHub Releases. If GitHub can't be reached, it uses the OCI copy on Docker Hub (`appsthatmatter/koonj-cli`). `KOONJ_RELEASES_URL` overrides both.
 2. **Check the machine.** It runs the same checks as `koonj doctor`, using the manifest's minimum Docker and Compose versions. It also refuses to continue if Docker already holds Koonj volumes from another install.
 3. **Download.** It downloads the bundle (Compose files, `.env` template, Keycloak realm, and helper scripts) and checks it against the manifest's SHA-256 before extracting it.
 4. **Configure.** It merges your answers into the release's `.env.example`, generates strong secrets, and derives the values that must agree with each other.

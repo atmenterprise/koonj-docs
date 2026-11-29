@@ -1,0 +1,130 @@
+---
+title: "Use Koonj with AI assistants"
+sidebarTitle: "AI assistants"
+description: "Connect Claude Desktop, Cursor, Windsurf, or another AI assistant to your Koonj project and manage files in plain language."
+keywords: ["AI", "MCP", "Claude", "Cursor", "Windsurf", "assistant", "Model Context Protocol"]
+icon: "sparkles"
+---
+
+Koonj includes a built-in **Model Context Protocol (MCP) server**. MCP is an open standard that lets AI assistants use external tools. Once you connect an assistant to Koonj, you can ask it to find files, explain where they're stored, check their history, and start archives or recalls, all in plain language.
+
+<Frame caption="Integration → MCP & AI Assistant shows the endpoint, the tools your token can use, and ready-made client configuration.">
+  <img src="/images/koonj-screenshots/9-mcp-and-api-integration.png" alt="MCP settings showing tool permissions and the Generate New Token button" />
+</Frame>
+
+## What you can ask
+
+| You ask | The assistant uses |
+| --- | --- |
+| "Which storage locations are in this project?" | `list_storage_locations` |
+| "Find cold files under `projects/2023/`." | `search_catalog_files` |
+| "What's the checksum and archive state of this file?" | `get_file_details` |
+| "Show me the transfer history for `docs/report.pdf`." | `get_file_lineage` |
+| "How much space is free on each location?" | `get_storage_status` |
+| "Archive the `projects/2023/` folder to the archive bucket with Copy." | `queue_archive` |
+| "Restore `docs/report.pdf` from the archive." | `queue_recall` or `sync_recall_file` |
+| "Is my archive job finished? Show any errors." | `get_job_status` |
+| "Pause that job." | `control_job` |
+| "Rescan the media share." | `trigger_catalog_scan` |
+| "Is Koonj healthy?" | `get_system_health` |
+
+The assistant can only do what your Koonj permissions allow, and only in the project the token belongs to. A Viewer's assistant can search and read; it can't start transfers. See the [tool permissions](/api/mcp#tools).
+
+<Tip>
+Ask the assistant to describe what it's about to do before it queues an archive or recall, especially with **Purge** or when a recall could replace existing files. Most assistants ask you to approve each tool call; keep that on for tools that change data.
+</Tip>
+
+## Connect your assistant
+
+<Steps>
+  <Step title="Select the project">
+    In Koonj, switch to the project you want the assistant to work in. Each token is tied to one project.
+  </Step>
+  <Step title="Create a token">
+    Open **Integration → MCP & AI Assistant → Generate New Token**. Name it after the assistant, such as "Claude on my laptop", and choose an expiration. Copy the token when it appears; Koonj shows it only once.
+  </Step>
+  <Step title="Test the connection">
+    Click **Test connection** to confirm the token works and see which tools it can use.
+  </Step>
+  <Step title="Add Koonj to your assistant">
+    Copy the example under **Client configuration** for your assistant, or follow the steps for your client below.
+  </Step>
+</Steps>
+
+### Claude Desktop
+
+Claude Desktop connects through a small bridge script that ships with Koonj. You need Node.js 20 or later.
+
+1. Find `mcp-bridge.mjs`. On a koonj CLI install it's at `~/.koonj/deployment/mcp/mcp-bridge.mjs`. On a Docker deployment, it's in the `mcp/` folder of the deployment directory. Ask your administrator if you don't have access to the server.
+2. Open Claude Desktop's configuration file: `~/Library/Application Support/Claude/claude_desktop_config.json` on macOS, or `%APPDATA%\Claude\claude_desktop_config.json` on Windows.
+3. Add Koonj under `mcpServers`, using your console URL, project ID, and token:
+
+   ```json
+   {
+     "mcpServers": {
+       "koonj": {
+         "command": "/absolute/path/to/node",
+         "args": [
+           "/absolute/path/to/mcp-bridge.mjs",
+           "--url", "https://koonj.example.com/api/v1/mcp/sse",
+           "--project", "<your project ID>"
+         ],
+         "env": { "KOONJ_TOKEN": "<your token>" }
+       }
+     }
+   }
+   ```
+
+4. Quit and reopen Claude Desktop. Koonj appears in the list of connected tools.
+
+For a local CLI install, the URL is `http://localhost/api/v1/mcp/sse`, or your console URL followed by `/api/v1/mcp/sse`.
+
+### Cursor and Windsurf
+
+These clients connect to the SSE endpoint directly. See [Connect an MCP client](/api/mcp#client-examples) for the configuration file format.
+
+### Other assistants
+
+Any assistant that supports MCP over HTTP with Server-Sent Events can connect. Give it the SSE URL (`<console URL>/api/v1/mcp/sse`) and the header `Authorization: Bearer <your token>`.
+
+## Example conversations
+
+<AccordionGroup>
+  <Accordion title="Find and archive cold data">
+    > Which folders on the "Projects share" location have the most COLD files? Summarize the top five by size.
+
+    > Archive the largest of those folders to "Archive bucket" with Copy mode and the STANDARD storage class. Tell me the job ID.
+
+    > Check on that job every few minutes and let me know when it's done or if any files fail.
+  </Accordion>
+  <Accordion title="Investigate a file">
+    > Find `contracts/2022/acme-msa.pdf`. Is it still on the share, or only in S3? When was it archived, and do the checksums match?
+  </Accordion>
+  <Accordion title="Restore a file">
+    > Restore `contracts/2022/acme-msa.pdf` to its original location. If it's in cold storage, tell me when it will be ready.
+  </Accordion>
+  <Accordion title="Check storage">
+    > Give me a storage report for this project: each location, whether it's reachable, how full it is, and how much space archiving has saved.
+  </Accordion>
+</AccordionGroup>
+
+## Keep your token safe
+
+- Treat the token like a password. Store it in your assistant's private configuration, never in a shared file or source control.
+- Use an expiration date, and create a separate token for each assistant or computer.
+- Revoke a token in **Personal Access Tokens** when you stop using it or if it might be exposed. Revocation takes effect immediately, and open connections close within about 20 seconds.
+- If an administrator changes your roles in the identity provider, revoke your tokens and create new ones.
+
+Jobs an assistant queued keep running after you revoke its token. Pause or stop them from **Activity log** if needed.
+
+## Troubleshooting
+
+| Problem | What to check |
+| --- | --- |
+| The assistant doesn't show any Koonj tools | Restart the assistant after editing its configuration, and check the file paths and JSON syntax. |
+| **Test connection** fails | The token may be expired or revoked. Create a new one. |
+| A tool returns a permission error | Your role doesn't include that permission. Ask an administrator. |
+| The assistant sees the wrong files | The token belongs to a different project. Create a token in the right project. |
+| Connections drop behind a company proxy | Ask your administrator to check the [proxy configuration](/api/mcp#configure-a-reverse-proxy). |
+
+Building your own agent? See [Build AI agents with Koonj](/developers/ai-agents).

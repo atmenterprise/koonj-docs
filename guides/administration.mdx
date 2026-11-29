@@ -85,6 +85,10 @@ Open **Integration → Notifications & Alerts**:
 
 Notification settings apply across the installation. For worker settings and webhook signatures, see [Notifications and alerts](/configuration/notifications).
 
+## Enable AI assistants
+
+Any signed-in user can create MCP tokens in **Integration → MCP & AI Assistant**. Each token is limited to one project and to its owner's permissions, so control what assistants can do through roles and **Administration → Permissions**. For example, withhold `TRANSFER_PURGE` from accounts used by unattended agents. Make sure your reverse proxy supports the MCP routes. See [Connect an MCP client](/api/mcp#configure-a-reverse-proxy) and [Use Koonj with AI assistants](/guides/ai-assistants).
+
 ## Monitor the platform
 
 With `OBSERVABILITY_VIEW`, open **Administration → Observability** to see server health and open the OpenObserve dashboards. See [Logging and observability](/configuration/observability).

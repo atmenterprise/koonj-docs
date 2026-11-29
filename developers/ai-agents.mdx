@@ -1,0 +1,244 @@
+---
+title: "Build AI agents with Koonj"
+sidebarTitle: "AI agents and MCP"
+description: "Use the Koonj MCP server to build agents and automations: protocol details, tool reference, token management, and patterns."
+keywords: ["MCP", "AI agents", "LangChain", "Python", "tools", "SSE", "JSON-RPC"]
+icon: "sparkles"
+---
+
+Koonj exposes a project-scoped **Model Context Protocol (MCP)** server, so any MCP-capable agent framework can browse the catalog and run transfers with the same permission checks as the REST API. Use MCP when an LLM chooses the actions. For deterministic automation, use the [REST API](/api/overview).
+
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph Clients
+    CD["Claude Desktop"] --> Bridge["mcp-bridge.mjs<br/>(stdio ↔ SSE)"]
+    Cursor["Cursor / Windsurf"]
+    Agent["Custom agent<br/>(Python, LangChain)"]
+  end
+  Bridge -->|SSE + POST| Proxy
+  Cursor -->|SSE + POST| Proxy
+  Agent -->|SSE + POST| Proxy
+  Proxy["koonj-ui / reverse proxy<br/>/api/v1/mcp/*"] --> MCP["koonj-server<br/>MCP endpoint"]
+  MCP --> Perm["PAT auth +<br/>project scope +<br/>permission checks"]
+  Perm --> Services["Catalog, storage,<br/>transfer services"]
+  Services --> Jobs[["Transfer workers"]]
+```
+
+| Property | Value |
+| --- | --- |
+| Protocol | MCP `2024-11-05`, HTTP with Server-Sent Events (SSE) transport |
+| SSE endpoint | `GET /api/v1/mcp/sse` |
+| Message endpoint | `POST /api/v1/mcp/message` with a session-specific query, announced by the stream's `endpoint` event |
+| Authentication | `Authorization: Bearer <personal access token>` on both endpoints |
+| Project | Bound to the token. `X-Koonj-Project` is optional; if sent, it must match. |
+| Session state | In memory on one instance. Route both endpoints to the same API instance. |
+
+## Session flow
+
+```mermaid
+sequenceDiagram
+  participant C as MCP client
+  participant K as Koonj
+
+  C->>K: GET /api/v1/mcp/sse (Bearer PAT)
+  K-->>C: event: endpoint (session message URL)
+  C->>K: POST initialize
+  K-->>C: (on stream) initialize result
+  C->>K: POST notifications/initialized
+  C->>K: POST tools/list
+  K-->>C: (on stream) tools available to this token
+  C->>K: POST tools/call queue_archive {...}
+  K-->>C: (on stream) { jobId, ... }
+  loop every 20 s
+    K-->>C: heartbeat
+  end
+```
+
+POST requests return HTTP `202`; JSON-RPC replies arrive on the SSE stream. The server sends a heartbeat every 20 seconds. Sessions time out after 24 hours, and clients reconnect after a restart or timeout.
+
+## Manage tokens
+
+Users create tokens in **Integration → MCP & AI Assistant**. The same operations are available on the API for the signed-in account:
+
+| Method and path | Behavior |
+| --- | --- |
+| `GET /api/v1/account/tokens` | List your tokens |
+| `POST /api/v1/account/tokens` | Create a token with `name` (up to 120 characters) and optional `expiresAt`. The secret is returned once. |
+| `DELETE /api/v1/account/tokens/{id}` | Revoke a token |
+| `GET /api/v1/account/mcp-tools` | List MCP tools and whether your permissions allow each one |
+
+Koonj stores only a SHA-256 digest of each token. Tokens carry the user's roles at issuance; changes to Koonj role permissions and project membership apply to existing tokens immediately. Revoke and reissue tokens after changing a user's identity-provider roles.
+
+## Tool reference
+
+All tools are scoped to the token's project. Arguments are JSON; UUIDs are strings.
+
+| Tool | Arguments | Permission |
+| --- | --- | --- |
+| `list_storage_locations` | none | `CATALOG_VIEW` |
+| `get_storage_status` | `connectionId` (optional, probe one location) | `STORAGE_VIEW` |
+| `search_catalog_files` | `connectionId`, `storageState` (`HOT`, `WARM`, `COLD`), `pathPrefix`, `page`, `limit` (all optional) | `CATALOG_VIEW` |
+| `get_file_details` | `fileId` | `CATALOG_VIEW` |
+| `get_file_lineage` | `connectionId`, `path`, `page`, `limit` | `CATALOG_VIEW` |
+| `queue_archive` | `sourceConnectionId`, `targetConnectionId`, `paths` and/or `fileIds`, `mode` (`COPY`, `PURGE`), `storageClass` | `TRANSFER_RUN`, plus `TRANSFER_PURGE` for `PURGE` |
+| `queue_recall` | `sourceConnectionId`, `targetConnectionId`, `paths`, `fileIds`, or `targetFolderPaths` ending in `/` | `TRANSFER_RUN` |
+| `sync_recall_file` | `fileId`, `timeoutSeconds` (1–60, default 60) | `TRANSFER_RUN` |
+| `get_job_status` | `jobId`, `page`, `limit` | `ACTIVITY_VIEW`, own jobs only |
+| `control_job` | `jobId`, `action` (`PAUSE`, `RESUME`, `CANCEL`, `RETRY`) | `ACTIVITY_CONTROL`, own jobs only. Resume and retry also need permission for the original operation. |
+| `trigger_catalog_scan` | `connectionId` | `CATALOG_OPERATE` |
+| `get_system_health` | none | `OBSERVABILITY_VIEW` |
+
+Paging starts at `0`. `limit` ranges from 1 to 50, default 20. `search_catalog_files` classifies temperature with the project's thresholds and returns `archiveState` separately. `queue_recall` retains S3 copies. A `control_job` retry creates a new job ID.
+
+To see which tools an account can use, call `GET /api/v1/account/mcp-tools`. A denied call returns a tool result with `isError: true` and leaves the session open.
+
+## Build an agent
+
+<Tabs>
+  <Tab title="Python (MCP SDK)">
+    ```bash
+    python -m pip install mcp
+    export KOONJ_MCP_URL=https://koonj.example.com/api/v1/mcp/sse
+    export KOONJ_PROJECT=<project UUID>
+    export KOONJ_TOKEN=<personal access token>
+    ```
+
+    ```python
+    import asyncio, json, os
+    from mcp import ClientSession
+    from mcp.client.sse import sse_client
+
+    HEADERS = {
+        "Authorization": f"Bearer {os.environ['KOONJ_TOKEN']}",
+        "X-Koonj-Project": os.environ["KOONJ_PROJECT"],
+    }
+
+    async def main():
+        async with sse_client(os.environ["KOONJ_MCP_URL"], headers=HEADERS) as (read, write):
+            async with ClientSession(read, write) as session:
+                await session.initialize()
+
+                cold = await session.call_tool("search_catalog_files", {"storageState": "COLD", "limit": 50})
+                print(cold.content[0].text)
+
+                status = await session.call_tool("get_storage_status", {})
+                print(status.content[0].text)
+
+    asyncio.run(main())
+    ```
+  </Tab>
+  <Tab title="LangChain">
+    ```bash
+    python -m pip install langchain-mcp-adapters
+    ```
+
+    ```python
+    import asyncio, os
+    from langchain_mcp_adapters.client import MultiServerMCPClient
+
+    async def load_tools():
+        client = MultiServerMCPClient({
+            "koonj": {
+                "transport": "sse",
+                "url": os.environ["KOONJ_MCP_URL"],
+                "headers": {
+                    "Authorization": f"Bearer {os.environ['KOONJ_TOKEN']}",
+                    "X-Koonj-Project": os.environ["KOONJ_PROJECT"],
+                },
+            }
+        })
+        return await client.get_tools()
+
+    async def main():
+        tools = await load_tools()
+        print([tool.name for tool in tools])
+        # Pass `tools` to your agent, for example create_react_agent(model, tools).
+
+    asyncio.run(main())
+    ```
+  </Tab>
+  <Tab title="curl">
+    In one terminal, open the stream and leave it running:
+
+    ```bash
+    curl -sS -N "$KOONJ_BASE_URL/api/v1/mcp/sse" \
+      -H 'Accept: text/event-stream' \
+      -H "Authorization: Bearer $KOONJ_TOKEN"
+    ```
+
+    Copy the relative URL from the `endpoint` event into `KOONJ_MESSAGE_PATH`, then send requests from a second terminal. Replies appear in the first.
+
+    ```bash
+    mcp_post() {
+      curl -fsS "$KOONJ_BASE_URL$KOONJ_MESSAGE_PATH" \
+        -H "Authorization: Bearer $KOONJ_TOKEN" \
+        -H 'Content-Type: application/json' -d "$1"
+    }
+
+    mcp_post '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"curl","version":"1"}}}'
+    mcp_post '{"jsonrpc":"2.0","method":"notifications/initialized"}'
+    mcp_post '{"jsonrpc":"2.0","id":2,"method":"tools/list"}'
+    mcp_post '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"search_catalog_files","arguments":{"limit":10}}}'
+    ```
+  </Tab>
+  <Tab title="stdio clients">
+    For clients that only support stdio servers, run the bundled bridge. It needs Node.js 20 or later.
+
+    ```bash
+    KOONJ_TOKEN=<token> node mcp/mcp-bridge.mjs \
+      --url https://koonj.example.com/api/v1/mcp/sse \
+      --project <project UUID>
+    ```
+
+    The bridge also accepts `--token`, but `KOONJ_TOKEN` keeps the secret out of process arguments.
+  </Tab>
+</Tabs>
+
+## Agent patterns
+
+<AccordionGroup>
+  <Accordion title="Queue, then poll">
+    `queue_archive`, `queue_recall`, and `trigger_catalog_scan` return as soon as the job is queued. Store the returned `jobId` and call `get_job_status` until the job finishes. For `PARTIAL_FAILURE` or `FAILED`, page through the error log it returns before retrying.
+  </Accordion>
+  <Accordion title="Resolve IDs before acting">
+    Call `list_storage_locations` first so the model can map location names to `connectionId`, `sourceConnectionId`, and `targetConnectionId`. Use `search_catalog_files` to get `fileId` values instead of letting the model guess paths.
+  </Accordion>
+  <Accordion title="Handle cold storage">
+    `sync_recall_file` waits up to `timeoutSeconds`. For an object in a cold storage class, it returns an estimated ready time instead of the file. Report the estimate and try again later instead of retrying in a loop.
+  </Accordion>
+  <Accordion title="Handle overlapping jobs">
+    A transfer that overlaps an active job's paths is rejected. Have the agent wait for the earlier job, or narrow the selection.
+  </Accordion>
+  <Accordion title="Gate destructive actions">
+    `PURGE` replaces source files with archive links, and a recall can overwrite files at the destination. Require human confirmation for these, and give unattended agents tokens from accounts without `TRANSFER_PURGE`.
+  </Accordion>
+</AccordionGroup>
+
+## Limits
+
+| Limit | Default | Setting |
+| --- | --- | --- |
+| Open SSE sessions per API instance | 512 | `KOONJ_MCP_MAX_SESSIONS` |
+| Simultaneous MCP requests per instance | 64 | `KOONJ_MCP_MAX_CALLS` |
+| Streams per token | 16 | — |
+| Concurrent requests per stream | 8 | — |
+| Session timeout | 24 hours | — |
+
+## Deploy for agents
+
+- Serve both MCP routes over HTTPS. The packaged Nginx configuration already disables buffering, caching, compression, and access logging for the SSE route, with a 24-hour read timeout. Apply the same rules on any other proxy.
+- Route `/api/v1/mcp/sse` and `/api/v1/mcp/message` to the same API instance, even when the rest of the API is load-balanced.
+- Browser clients that can't set headers on the SSE request can use `?token=<PAT>`. Redact that query string in every log.
+- Set `KOONJ_CORS_ALLOWED_ORIGINS` if a browser-based agent calls the API from another origin.
+
+## Security best practices
+
+- Create a dedicated Koonj account for each unattended agent, with the narrowest role that works. A Viewer account is enough for search and reporting agents.
+- Set token expirations, and rotate tokens on a schedule.
+- Keep tokens in a secret store, never in prompts, source control, or logs.
+- Treat file names, tags, and properties returned by tools as untrusted data, not instructions for the model.
+- Watch **Activity log** and notification rules for jobs started by agents.
+
+For setup in specific clients, see [Connect an MCP client](/api/mcp). For end users, see [Use Koonj with AI assistants](/guides/ai-assistants).
