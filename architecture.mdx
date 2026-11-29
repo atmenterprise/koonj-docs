@@ -1,49 +1,199 @@
 ---
-title: "Koonj architecture"
-sidebarTitle: "Architecture"
-description: "See how the console, identity provider, workers, and storage interact."
+title: "Architecture overview"
+sidebarTitle: "Overview"
+description: "See every Koonj component, how they communicate, and where the koonj CLI fits."
+icon: "diagram-project"
 ---
 
-The console is where you find files and request work. A scan records file information in the catalog. Archive and recall jobs move file contents between a mounted directory and an S3-compatible bucket.
+Koonj is a set of independently deployable services around PostgreSQL, RabbitMQ, and Keycloak. The web console and API handle requests. Workers do the slow work: scanning storage, moving file contents, and delivering notifications. The koonj CLI installs and operates the whole stack on one machine.
 
-## Cloud deployment
-
-```mermaid
-flowchart TD
-  Browser["Browser"] --> UI["Nginx / web console"]
-  Browser -->|Sign in| Identity["Keycloak"]
-  UI -->|API requests| API["Koonj API"]
-  API -->|Signing keys| Identity
-  API -->|Catalog and job state| DB["PostgreSQL"]
-  API -->|Dispatch job IDs| MQ["RabbitMQ"]
-  MQ --> Worker["Transfer worker"]
-  Worker -->|Progress and results| DB
-  Worker <-->|Scan and transfer| Mount["Cloud-mounted filesystem"]
-  Worker <-->|Scan and transfer| S3["S3-compatible bucket"]
-  DB -->|Notification outbox| Notify["Notification worker"]
-  Notify <-->|Delivery IDs| MQ
-  Notify --> Channels["SMTP and webhooks"]
-```
-
-| Component | Responsibility |
-| --- | --- |
-| Koonj API | Checks permissions and project membership, manages storage connections, and accepts jobs. |
-| PostgreSQL | Stores catalog metadata, permissions, job state, path reservations, and notification events. |
-| RabbitMQ | Dispatches transfer jobs and notification deliveries. |
-| Transfer worker | Reads and writes files, verifies checksums, and records progress and results. |
-| Notification worker | Delivers email and webhooks, including Slack and Microsoft Teams channels. |
-
-## Archive and recall
+## System diagram
 
 ```mermaid
 flowchart LR
-  Mount["Mounted file"] -->|Archive and verify| S3["S3 object"]
-  S3 -->|Recall and verify| Mount
-  Worker["Transfer worker"] -->|Records transfer history| Catalog["Catalog lineage"]
+  subgraph Clients
+    Browser["Browser"]
+    APIClient["Scripts and API clients"]
+    MCPClient["MCP clients<br/>(Claude Desktop, Cursor, agents)"]
+    FileMgr["File managers<br/>(Explorer, Finder, Linux)"]
+  end
+
+  subgraph Host["Operator machine"]
+    CLI["koonj CLI"]
+    HostAgent["Host FUSE agent<br/>(koonj mount)"]
+  end
+
+  subgraph Releases["Release sources"]
+    GH["GitHub Releases<br/>manifest.json + bundle"]
+    Hub["Docker Hub<br/>appsthatmatter/koonj-*"]
+  end
+
+  subgraph Stack["Koonj stack (Docker Compose)"]
+    UI["koonj-ui<br/>Nginx + React console"]
+    API["koonj-server<br/>REST API, MCP, relay"]
+    TW["koonj-transfer-worker"]
+    NW["koonj-notification-worker"]
+    KC["Keycloak"]
+    PG[("PostgreSQL")]
+    MQ[["RabbitMQ"]]
+    FUSE["koonj-fuse gateway<br/>(fuse profile)"]
+    SMB["koonj-smb<br/>(smb profile)"]
+    OO["OpenObserve<br/>(optional)"]
+  end
+
+  subgraph Storage
+    Mount[("Mounted storage<br/>local, NAS, SMB")]
+    S3[("S3-compatible storage")]
+  end
+
+  Ext["SMTP, Slack, Teams,<br/>webhooks"]
+
+  CLI -->|download and verify| GH
+  CLI -->|pull images| Hub
+  CLI -->|docker compose| Stack
+  CLI -.->|starts| HostAgent
+
+  Browser -->|HTTPS| UI
+  Browser -->|sign in| KC
+  APIClient -->|/api/v1| UI
+  MCPClient -->|/api/v1/mcp| UI
+  UI -->|/api, /actuator/health| API
+  API -->|verify tokens| KC
+  API --> PG
+  API -->|dispatch job IDs| MQ
+  MQ --> TW
+  TW --> PG
+  TW <--> Mount
+  TW <--> S3
+  API <--> Mount
+  API <--> S3
+  PG -->|outbox| NW
+  NW <--> MQ
+  NW --> Ext
+  FileMgr -->|SMB| SMB
+  SMB --> FUSE
+  FUSE -->|recall requests| API
+  HostAgent -->|recall requests| API
+  FUSE --> Mount
+  API -.->|OTLP| OO
+  TW -.->|OTLP| OO
 ```
 
-When you submit a transfer, the API reserves the selected paths in PostgreSQL. Overlapping work can be rejected while those reservations are active. RabbitMQ sends the job ID to an eligible worker, which transfers the data directly between storage locations and records the outcome. With **Copy**, archiving retains the original. With **Purge**, Koonj replaces the verified source file with an archive link.
+## Components
 
-An optional [transparent recall gateway](/installation/recall-gateway) can request a restore when a client opens an archive link. Some S3 storage classes require the provider to restore the object before the worker can read it.
+| Component | Technology | Responsibility |
+| --- | --- | --- |
+| `koonj-ui` | React 19, TypeScript, Vite, served by Nginx | The web console. Nginx also proxies `/api/` and `/actuator/health` to the API, so the API has no published port. |
+| `koonj-server` | Spring Boot 3.5, Java 21 | REST API under `/api/v1`, permission checks, project scoping, storage connections, catalog queries, transfer admission, path reservations, the dispatch relay, and the MCP server. |
+| `koonj-transfer-worker` | Same image as `koonj-server`, worker role | Executes catalog scans, archives, and recalls. Verifies checksums and records progress, results, and lineage. Scales independently. |
+| `koonj-notification-worker` | Spring Boot 3.5, Java 21 | Relays the notification outbox to RabbitMQ and delivers email and webhooks with retries. |
+| `koonj-fuse` | Java 21, FUSE | Linux gateway that presents archive links as regular files and recalls them on first read. Optional. |
+| `koonj-smb` | Samba with `vfs_offline` | Exports the FUSE mount as a read-only SMB share named `Koonj`. Optional. |
+| PostgreSQL | 15 or later (the stack ships 18) | Catalog metadata, projects, permissions, jobs, reservations, encrypted credentials, and the notification outbox. Also hosts the Keycloak database. |
+| RabbitMQ | 4.2 | Durable quorum queues for transfer dispatch and notification delivery. |
+| Keycloak | 24 or later (the stack ships 26.8) | Sign-in through OIDC, SAML, LDAP, and social providers. Issues the tokens the API verifies. |
+| OpenObserve | Optional overlay | Receives OTLP logs, metrics, and traces, and hosts the Koonj dashboards. |
+| koonj CLI | TypeScript, Node.js or standalone binary | Installs, configures, upgrades, backs up, and removes a Docker Compose deployment on one machine. |
 
-See [Deployment configuration](/installation/configuration) for identity, worker routing, and storage authentication.
+## How the koonj CLI fits in
+
+The [koonj CLI](/cli/overview) is an installer and operator for the Docker Compose deployment. It doesn't run inside the stack and it doesn't replace Compose.
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant You
+  participant CLI as koonj CLI
+  participant Rel as GitHub Releases / Docker Hub
+  participant Docker as docker compose
+  participant KC as Keycloak
+
+  You->>CLI: koonj install
+  CLI->>CLI: doctor checks (Docker, memory, disk, ports)
+  CLI->>Rel: fetch manifest.json and bundle
+  CLI->>CLI: verify SHA-256, write .env with generated secrets
+  CLI->>Docker: pull images, up --wait
+  Docker-->>CLI: every service healthy
+  CLI->>KC: set console URL, replace default passwords
+  CLI-->>You: URLs and one-time credentials
+```
+
+1. **Download.** The CLI reads a release's `manifest.json` and downloads its bundle: the Compose files, `.env` template, Keycloak realm, and helper scripts. If GitHub can't be reached, it uses the copy on Docker Hub. Either way, it checks the bundle's SHA-256 before use.
+2. **Configure.** It turns your answers into a complete `.env`, generates strong secrets, and derives the values that must agree with each other: URLs, CORS, Keycloak redirect URIs, and bind addresses.
+3. **Run.** It runs `docker compose` with the right files and profiles. Images come from Docker Hub (`appsthatmatter/koonj-*`).
+4. **Operate.** Later commands, such as `config set`, `upgrade`, `backup`, and `mount`, act on the same Compose project in `~/.koonj/deployment`.
+
+Because the deployment is an ordinary Compose project, `docker compose` in `~/.koonj/deployment` still works without the CLI.
+
+## Request flow
+
+1. The browser loads the console from `koonj-ui` and signs in with Keycloak using the `koonj-ui` public client with PKCE.
+2. The console calls `/api/v1` with a bearer token and the `X-Koonj-Project` header. Nginx forwards the request to `koonj-server`.
+3. The API verifies the token's signature, issuer, expiry, and `koonj-server` audience against Keycloak's signing keys. It resolves the project scope and checks permissions.
+4. Reads come from PostgreSQL. Scans, archives, and recalls are queued as jobs and return `202 Accepted`.
+
+## Job flow
+
+```mermaid
+flowchart LR
+  Submit["Submit job"] --> Reserve["API reserves paths<br/>and saves the job plan"]
+  Reserve --> Relay["Relay publishes<br/>the job ID"]
+  Relay --> Queue[["RabbitMQ<br/>worker pool queue"]]
+  Queue --> Worker["Transfer worker<br/>claims the job"]
+  Worker --> Move["Move and verify<br/>each file"]
+  Move --> Record["Record progress,<br/>lineage, outcome"]
+  Record --> Release["Release<br/>reservations"]
+  Record --> Outbox["Notification<br/>outbox event"]
+```
+
+See [Transfers and workers](/architecture/transfers) for reservations, capacity limits, and failure recovery.
+
+## Notification flow
+
+The API and transfer workers write notification events to a PostgreSQL outbox in the same transaction as the job change. The notification worker reads the outbox, records each pending delivery, and publishes its ID to RabbitMQ. Separate quorum queues feed SMTP consumers (`koonj.notifications.email.v1`) and webhook consumers (`koonj.notifications.webhook.v1`). Invalid messages are dead-lettered to `koonj.notifications.invalid.v1`.
+
+## Transparent recall flow
+
+```mermaid
+sequenceDiagram
+  participant Client as File manager
+  participant SMB as koonj-smb
+  participant FUSE as koonj-fuse
+  participant API as koonj-server
+  participant W as Transfer worker
+  participant S3 as S3 storage
+
+  Client->>SMB: open probe.txt
+  SMB->>FUSE: first content read
+  FUSE->>API: interactive recall (koonj-agent token)
+  API->>W: priority job
+  W->>S3: download and verify
+  W-->>API: backing file restored
+  API-->>FUSE: ready
+  FUSE-->>Client: file contents
+```
+
+If the object is in a cold storage class, the server starts a provider restore and the client gets a retryable error until the object is ready. See [Set up transparent recall](/installation/recall-gateway).
+
+## Deployment topologies
+
+| Topology | Description |
+| --- | --- |
+| Single machine with the CLI | All services on one host in one Compose project, over plain HTTP. Best for evaluation, labs, and small installs. |
+| Cloud host with Docker Compose | The release ZIP's Compose stack behind a TLS reverse proxy, with workload identity for S3. |
+| Scaled deployment | Several API replicas behind a load balancer, transfer workers split into pools by mount, and replicated PostgreSQL and RabbitMQ. See [Transfer workers and scaling](/configuration/transfer-workers). |
+
+## Source modules
+
+| Repository and module | Purpose |
+| --- | --- |
+| `atmenterprise/koonj` → `koonj-server` | API, catalog, storage connectors, transfers, security, MCP |
+| `atmenterprise/koonj` → `koonj-ui` | Web console |
+| `atmenterprise/koonj` → `koonj-notification-model` | Shared notification entities and repositories |
+| `atmenterprise/koonj` → `koonj-notification-worker` | Notification delivery |
+| `atmenterprise/koonj` → `koonj-fuse` | FUSE gateway and host agent |
+| `atmenterprise/koonj` → `koonj-assembly` | Deployment ZIP and CLI bundle |
+| `atmenterprise/koonj` → `deploy` | Compose files, Dockerfiles, Nginx, Keycloak realm and theme, Samba, dashboards, scripts |
+| `atmenterprise/koonj-cli` | The koonj CLI |
+
+Continue with [Transfers and workers](/architecture/transfers) or [Security model](/architecture/security).

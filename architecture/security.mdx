@@ -1,0 +1,85 @@
+---
+title: "Security model"
+description: "Understand how Koonj authenticates users, isolates projects, authorizes actions, and protects storage credentials."
+icon: "shield-halved"
+---
+
+## Authentication
+
+Keycloak is the identity provider. The `koonj` realm defines:
+
+| Client | Type | Purpose |
+| --- | --- | --- |
+| `koonj-ui` | Public, Standard Flow with S256 PKCE | Browser sign-in for the console. Sends the `koonj-server` audience. |
+| `koonj-server` | Bearer-only | The audience the API requires in access tokens. |
+| `koonj-agent` | Confidential, service account | The FUSE gateway and host agent use it to request recalls without an interactive sign-in. |
+
+The API validates each token's signature, issuer, expiry, and `koonj-server` audience. `KOONJ_AUTH_ISSUER_URI` and `KOONJ_AUTH_JWK_SET_URI` select the realm and its signing keys.
+
+Keycloak can broker external identity providers through OIDC and SAML, federate LDAP or Active Directory, and offer Google and GitHub sign-in. See [Identity and sign-in](/configuration/identity).
+
+### Other credentials
+
+| Credential | Use |
+| --- | --- |
+| Personal access token (PAT) | MCP clients. Scoped to one project. Koonj shows the secret once and stores a SHA-256 digest. |
+| HTTP Basic | Opt-in for legacy scripts with `KOONJ_BASIC_AUTH_ENABLED=true`. Writes need a CSRF token from `GET /api/v1/csrf`. |
+
+## Project isolation
+
+Every request is scoped to the project in the `X-Koonj-Project` header. Without a header, Koonj uses the account's personal default project. Repository queries filter by the current project, and client-supplied IDs are checked against that scope. A user who isn't a member of a project gets `403` or `404` for its resources.
+
+Workers bind the job's project scope while they run it. The FUSE gateway uses **Default project** unless `KOONJ_AGENT_PROJECT_ID` is set and listed in the server's `KOONJ_PROJECTS_AGENT_IDS` allowlist.
+
+## Authorization
+
+Endpoints use permission rules, not hard-coded roles. `KOONJ_ADMIN` has fixed full access. Administrators can change the Operator and Viewer grants in **Administration → Permissions**. Koonj combines grants from all roles on an account.
+
+| Permission | Allows | Operator | Viewer |
+| --- | --- | --- | --- |
+| `CATALOG_VIEW` | Browse files, lineage, and favorites | ✓ | ✓ |
+| `CATALOG_OPERATE` | Edit metadata and scan individual locations | ✓ | |
+| `TRANSFER_RUN` | Start archive and recall jobs | ✓ | |
+| `TRANSFER_PURGE` | Use **Purge** mode when archiving | | |
+| `ACTIVITY_VIEW` | See your jobs, execution logs, and file results | ✓ | |
+| `ACTIVITY_CONTROL` | Pause, stop, resume, or restart your jobs | ✓ | |
+| `STORAGE_VIEW` | See connectivity, usage, capacity, and savings | ✓ | |
+| `STORAGE_MANAGE` | Add, edit, remove, test, or scan connections | | |
+| `POLICY_MANAGE` | Configure file temperature thresholds | | |
+| `OBSERVABILITY_VIEW` | See server health, metrics, logs, and trace links | | |
+| `INTEGRATIONS_MANAGE` | Configure APIs and MCP servers | | |
+| `PERMISSIONS_MANAGE` | Configure application-wide permissions for each role | | |
+
+The table shows the default grants. `KOONJ_ADMIN` has every permission. `PROJECTS_MANAGE` is retained for compatibility only; project membership controls project access.
+
+Job endpoints filter activity by the initiating account and selected project. MCP tools and API keys apply the same checks as the REST endpoints.
+
+## Storage credentials
+
+Koonj prefers host or workload identity. When it must store keys, it encrypts them before they reach PostgreSQL:
+
+- Each write uses a fresh AES-256-GCM data key wrapped by AWS KMS or a versioned local key.
+- The envelope is authenticated against the project, connection, provider, and target settings.
+- Connection responses show authentication metadata and never return keys.
+- Credentials are write-only. Replace them through **Storage** or `PUT /api/v1/connections/{id}/credentials`.
+
+See [Storage authentication](/configuration/storage-authentication) for setup and key rotation.
+
+## Secrets in the koonj CLI
+
+- Secrets live only in `~/.koonj/deployment/.env`, which is readable only by you. They're never written to `koonj.json`.
+- `config get` masks secrets unless you pass `--reveal`. Any secret in an error, log excerpt, or progress line is replaced with `••••••••`.
+- PostgreSQL, Keycloak, and RabbitMQ passwords are never regenerated, because those services store them in their data volumes.
+- During install, the CLI replaces the published default passwords of the seeded accounts. It shows the new ones once in an interactive terminal and saves them to `~/.koonj/initial-credentials.txt`.
+
+## Network exposure
+
+| Service | Default exposure |
+| --- | --- |
+| Console (`koonj-ui`) | Published on `KOONJ_UI_PORT`. The CLI binds it to `127.0.0.1` for a `localhost` install. |
+| Keycloak | Published on `KOONJ_KEYCLOAK_PORT`, bound to `127.0.0.1` by default in the Compose template. |
+| PostgreSQL | Published on `127.0.0.1` only. |
+| `koonj-server`, workers, RabbitMQ | Internal Docker network only. |
+| SMB | Published on `KOONJ_SMB_BIND`, `127.0.0.1` by default. |
+
+Review the [security checklist](/operations/security-checklist) before exposing a deployment.

@@ -1,0 +1,95 @@
+---
+title: "How the CLI works"
+description: "Learn how the koonj CLI downloads and verifies releases, generates configuration, and drives Docker Compose."
+icon: "gears"
+---
+
+The CLI configures and drives `docker compose`. It doesn't replace it.
+
+## Install pipeline
+
+```mermaid
+flowchart TD
+  A["Find the release<br/>manifest.json"] --> B["Check this machine<br/>(doctor)"]
+  B --> C["Download the bundle<br/>and verify SHA-256"]
+  C --> D["Write .env<br/>generate secrets, derive values"]
+  D --> E["Validate Compose<br/>and the Keycloak realm"]
+  E --> F["Pull images<br/>appsthatmatter/koonj-*"]
+  F --> G["Start the stack<br/>wait until healthy"]
+  G --> H["Secure sign-in<br/>set console URL, replace default passwords"]
+  H --> I["Start FUSE and SMB<br/>(if enabled)"]
+  I --> J["Save koonj.json"]
+```
+
+1. **Find the release.** The CLI reads a release's `manifest.json` from [GitHub Releases](https://github.com/atmenterprise/koonj/releases). If GitHub can't be reached, it uses the OCI copy on Docker Hub (`appsthatmatter/koonj-cli`). `KOONJ_RELEASES_URL` overrides both.
+2. **Check the machine.** It runs the same checks as `koonj doctor`, using the manifest's minimum Docker and Compose versions. It also refuses to continue if Docker already holds Koonj volumes from another install.
+3. **Download.** It downloads the bundle (Compose files, `.env` template, Keycloak realm, and helper scripts) and checks it against the manifest's SHA-256 before extracting it.
+4. **Configure.** It merges your answers into the release's `.env.example`, generates strong secrets, and derives the values that must agree with each other.
+5. **Run.** It pulls the images listed in the manifest and runs `docker compose up` with the right files and profiles.
+6. **Secure.** It sets the console URL on the Keycloak `koonj-ui` client and replaces the published passwords of the seeded accounts. Accounts whose password a person has already changed are left alone.
+
+## Release manifest
+
+Each Koonj release publishes a `manifest.json`:
+
+```json
+{
+  "schemaVersion": 1,
+  "version": "1.2.3",
+  "bundle": {
+    "file": "koonj-cli-1.2.3.tar.gz",
+    "url": "...",
+    "rootDirectory": "koonj-cli-1.2.3",
+    "sha256": "..."
+  },
+  "requirements": {
+    "docker": { "minimumVersion": "24.0.0" },
+    "compose": { "minimumVersion": "2.17.0" }
+  },
+  "images": {
+    "koonj-server": {
+      "repository": "appsthatmatter/koonj-server",
+      "tag": "1.2.3",
+      "digest": "sha256:...",
+      "reference": "appsthatmatter/koonj-server:1.2.3@sha256:...",
+      "platforms": ["linux/amd64", "linux/arm64"]
+    }
+  }
+}
+```
+
+Each digest identifies a multi-arch manifest list, so `reference` pins the release on any platform. Compose 2.17 is required because the `smb` profile uses `depends_on.restart`.
+
+## Files
+
+```text
+~/.koonj/                  (change with KOONJ_HOME)
+  koonj.json               install state and settings (no secrets)
+  deployment/              the live Compose project and its .env
+  releases/<version>/      downloaded releases, used when upgrading
+  data/                    default data folder
+  backups/                 koonj backup archives
+  initial-credentials.txt  replaced account passwords (delete after saving them)
+```
+
+Because `~/.koonj/deployment` is an ordinary Compose project, you can run `docker compose` there without the CLI.
+
+## Compose files and profiles
+
+| Setting | Compose files | Profiles |
+| --- | --- | --- |
+| Default | `docker-compose.yml` | — |
+| `observability.enabled` | adds `docker-compose.otel.yml` | — |
+| `fuse.enabled` | — | `fuse` |
+| `fuse.smb` | — | `smb` (includes the FUSE gateway) |
+
+## Error handling
+
+The CLI recognizes common Docker failures and tells you what to do instead of printing Docker's raw output. When a service fails its health check, it shows the error lines from its log and explains common causes. See [CLI troubleshooting](/cli/troubleshooting).
+
+## Secrets
+
+- Secrets are stored only in `~/.koonj/deployment/.env`, with mode `0600`.
+- Every secret the CLI reads or generates is registered for redaction and replaced with `••••••••` in errors, logs, and progress lines.
+- Only `config get --reveal` and the one-time credentials screen in a live terminal show secrets.
+- Volume-bound passwords (PostgreSQL, Keycloak, RabbitMQ) are reused on reinstall and upgrade and never regenerated.

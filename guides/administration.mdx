@@ -1,46 +1,90 @@
 ---
 title: "Administer Koonj"
-description: "Configure project membership, role permissions, storage, temperature policies, and alerts."
-keywords: ["administration", "permissions", "storage connections", "notifications"]
+description: "Manage projects and members, role permissions, storage connections, temperature policies, and notifications."
+keywords: ["administration", "projects", "permissions", "storage connections", "notifications"]
+icon: "user-gear"
 ---
 
-## Manage projects and permissions
+## Manage projects and members
 
-Use **Projects** to create a project or invite teammates. To send an invitation, select an enabled email channel, enter the recipient's email address, and click **Invite by email**. Check **Pending invitations** for its status. Project membership gives users access according to their role permissions. Use dedicated mount roots, buckets, or prefixes to separate storage across projects.
+Open **Projects** to create, rename, or delete a project and to manage its members.
 
-Assign realm roles in Keycloak. In Koonj, use **Administration → Permissions** to change the Operator and Viewer defaults across projects. Koonj combines grants from all roles assigned to an account. Administrator permissions are fixed.
+
+### Invite a member
+
+1. Under **Email invitations**, select an enabled email channel, or click **Configure email channel** to create one.
+2. Enter the recipient's email address and click **Invite by email**.
+3. Track the invitation under **Pending invitations**. The recipient accepts it with a verified account.
+
+The worker uses the channel's SMTP relay, credentials, TLS settings, and sender. Invitation links use `KOONJ_PUBLIC_UI_URL`.
+
+Use dedicated mount roots, buckets, or prefixes to keep storage separate across projects.
+
+## Manage roles and permissions
+
+Assign realm roles to accounts in Keycloak under **Users → Role mapping**. In Koonj, open **Administration → Permissions** to change the Operator and Viewer grants for every project. Administrator permissions are fixed. Koonj combines grants from all roles on an account.
 
 | Realm role | Default access |
 | --- | --- |
-| `KOONJ_ADMIN` | Full permissions, including project and storage administration, job controls, and purge. |
-| `KOONJ_OPERATOR` | Catalog, scan, archive in Copy mode, recall, Activity log and job controls, and Storage status. |
-| `KOONJ_VIEWER` | Home and read-only Catalog access. |
+| `KOONJ_ADMIN` | Every permission, including storage administration, policies, integrations, purge, and permissions |
+| `KOONJ_OPERATOR` | View and scan the catalog, edit metadata, archive and recall, control their own jobs, view Storage status |
+| `KOONJ_VIEWER` | Home and read-only Catalog |
+
+See the [permission reference](/architecture/security#authorization) for each permission. Revoke and reissue MCP tokens after you change a user's identity provider roles.
 
 ## Storage connections
 
-Open **Management → Storage connections → Add connection**. Enter the name, provider, storage path or bucket, and role. A **Source** can supply files, a **Target** can receive them, and **Both** permits either use when supported by the provider and transfer direction. Use **Test Connection** and **Save connection**.
+Open **Management → Storage connections → Add connection**. Enter a name, provider, path or bucket, and role. Click **Test Connection**, then **Save connection**.
+
+| Role | Use |
+| --- | --- |
+| **Source** | Supplies files to scan and archive |
+| **Target** | Receives archived files |
+| **Both** | Either, when the provider and transfer direction allow it |
 
 | Provider | Connection fields |
 | --- | --- |
-| Mounted filesystem | Mount the directory on the cloud host. In packaged Docker, enter the container path under `/mnt/koonj`. The API and transfer workers need access. |
-| AWS S3 | Enter the existing bucket and AWS region. Leave custom endpoint blank and disable path-style access for standard AWS endpoints. Choose the authentication method your deployment supports. |
-| MinIO, RustFS, Scality, or custom S3 | Enter the existing bucket, HTTPS endpoint, region, and a supported authentication method. Enable path-style access when required by your provider. |
+| Mounted filesystem | A path the API and transfer workers can both access. In the Docker deployment, use a container path under `/mnt/koonj`. |
+| AWS S3 | Existing bucket and AWS region. Leave the custom endpoint blank and turn off path-style access. |
+| MinIO, RustFS, Scality, or Custom S3 | Existing bucket, HTTPS endpoint, region, and authentication. Turn on path-style access if the provider requires it. |
 
 <Frame caption="Management shows each storage connection, its role, and whether it is active.">
   <img src="/images/koonj-screenshots/7-management.png" alt="Management page with Add connection, Scan Now, and storage connection roles" />
 </Frame>
 
-See [storage authentication](/installation/configuration#choose-storage-authentication) for AWS roles and credential options.
+For authentication options, see [Storage authentication](/configuration/storage-authentication). For step-by-step examples, see [Connect object storage](/guides/connect-storage).
 
-Use **Scan Now** to queue scans for eligible source connections. Open **Management → Rules & policies → File temperature** to set project thresholds for hot, warm, and cold files. These thresholds classify files in the catalog. Run transfers from the catalog.
+### Change or remove a connection
+
+- To rotate credentials, edit the connection and enter the new keys. Koonj tests them before saving.
+- A connection's path or prefix is its root, and cataloged paths are relative to it. To change the root of a cataloged location, register a new connection.
+- You can delete a connection only when no jobs or other records depend on it.
+
+## Scan storage
+
+Click **Scan Now** in **Management** to queue scans for every eligible source connection, or click **Scan** on a location in **Catalog**. Scans run on the transfer workers and appear in **Activity log**.
+
+## Set file temperature
+
+Open **Management → Rules & policies → File temperature** to set the project's thresholds for `HOT`, `WARM`, and `COLD` files, based on last-modified time. Temperature classifies files in the catalog and in search. It doesn't move files; run archives from the catalog.
 
 ## Configure notifications and alerts
 
-Open **Integration → Notifications & Alerts**. Create and test an SMTP, webhook, Slack, or Teams channel. Attach channels to enabled rules and check delivery history for outcomes and retries. These settings apply across the installation.
+Open **Integration → Notifications & Alerts**:
 
-- Use batch and failure rules to alert on transfer completion or failures at configured thresholds.
-- Use quota and license rules with the limits and dates configured on the server.
-- Job email goes to the initiating user's verified sign-in address recorded when the job starts. Delivery also checks current email preferences.
-- Generic webhooks receive JSON. If you configure a signing secret, verify `X-Koonj-Signature` by comparing the value after `sha256=` to the hex HMAC-SHA256 of the exact request body. Use the stable `deliveryId` to identify retries.
+1. Create a channel: SMTP, generic webhook, Slack, or Microsoft Teams. Click **Test** to send a test notification.
+2. Attach channels to enabled rules.
+3. Check delivery history for outcomes and retries.
 
-For the broker and worker configuration, see [Operate and upgrade Koonj](/installation/operations#run-the-notification-worker).
+| Rule | Use it to |
+| --- | --- |
+| Batch completion | Report large completed jobs, by file count or bytes |
+| Transfer failure | Alert on failed jobs or a count of failed files |
+| Quota | Warn as cataloged files, connections, or concurrency approach their limits |
+| License | Warn before the license expires |
+
+Notification settings apply across the installation. For worker settings and webhook signatures, see [Notifications and alerts](/configuration/notifications).
+
+## Monitor the platform
+
+With `OBSERVABILITY_VIEW`, open **Administration → Observability** to see server health and open the OpenObserve dashboards. See [Logging and observability](/configuration/observability).

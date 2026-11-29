@@ -1,0 +1,132 @@
+---
+title: "CLI configuration"
+sidebarTitle: "Configuration"
+description: "Install Koonj without questions, and view or change settings with koonj config."
+icon: "sliders"
+---
+
+The CLI keeps a small set of settings in `~/.koonj/koonj.json` and derives the rest of the deployment's `.env` from them. Secrets live only in `.env`.
+
+## Install without questions
+
+Pass flags, or a JSON file with `--config`. Flags take precedence over the file.
+
+```bash
+koonj install --yes --config koonj.json
+```
+
+```json koonj.json
+{
+  "host": "koonj.lan",
+  "ports": { "ui": 8080, "keycloak": 8180 },
+  "dataDir": "/srv/koonj/data",
+  "observability": { "enabled": true, "rootEmail": "ops@example.com" },
+  "smtp": {
+    "host": "smtp.example.com",
+    "port": 587,
+    "username": "koonj",
+    "from": "koonj@example.com",
+    "tls": "STARTTLS"
+  },
+  "smtpPassword": "…"
+}
+```
+
+Use `localhost` for a laptop install: every port stays on this machine. With a hostname or IP address, other machines on the network can reach the console and Keycloak. PostgreSQL is always bound to this machine only.
+
+## Settings
+
+| Setting | Type | Default | Description |
+| --- | --- | --- | --- |
+| `host` | string | `localhost` | Hostname or IPv4 address browsers use, without a scheme or port |
+| `scheme` | string | `http` | `http` or `https` |
+| `ports.ui` | number | `80` | Console port |
+| `ports.keycloak` | number | `8180` | Keycloak port |
+| `ports.postgres` | number | `5432` | PostgreSQL port, bound to `127.0.0.1` |
+| `ports.openobserve` | number | `5080` | OpenObserve port |
+| `publicUrls.ui` | string | — | Console URL behind a reverse proxy |
+| `publicUrls.keycloak` | string | — | Keycloak URL behind a reverse proxy |
+| `dataDir` | path | `~/.koonj/data` | Host folder mounted into Koonj at `/mnt/koonj` |
+| `observability.enabled` | boolean | `false` | Run OpenObserve for logs, metrics, and traces |
+| `observability.rootEmail` | email | — | OpenObserve admin email. Required when observability is on. |
+| `smtp.host` | string | — | SMTP server. An empty value removes SMTP. |
+| `smtp.port` | number | `587` | SMTP port |
+| `smtp.username` | string | — | SMTP username |
+| `smtp.password` | secret | — | SMTP password |
+| `smtp.from` | email | — | Sender address |
+| `smtp.tls` | string | `STARTTLS` | `STARTTLS`, `SSL`, or `NONE` |
+| `fuse.enabled` | boolean | `false` | FUSE gateway. Linux only. |
+| `fuse.smb` | boolean | `false` | SMB gateway on top of FUSE. Linux only; needs `fuse.enabled`. |
+| `fuse.mountPoint` | path | `/srv/koonj/share` | Host path the FUSE gateway mounts |
+
+Every port must be different.
+
+## View settings
+
+```bash
+koonj config get                                  # all settings
+koonj config get ports.ui
+koonj config get KOONJ_LOG_LEVEL                  # any .env key
+koonj config get KEYCLOAK_ADMIN_PASSWORD --reveal # show a secret
+koonj config get --json
+```
+
+## Change settings
+
+```bash
+koonj config set ports.ui 8081         # restarts what's needed and updates Keycloak's redirect URLs
+koonj config set host 192.168.1.20
+koonj config set KOONJ_LOG_LEVEL DEBUG
+```
+
+`config set` validates the change, updates every value that depends on it, and applies it to the running stack. For example, changing `ports.ui` also updates the console URL, CORS, and Keycloak's redirect URIs. If Koonj isn't running, the change applies on the next `koonj start`.
+
+To make several changes and apply them once, pass `--no-apply` to all but the last:
+
+```bash
+koonj config set smtp.host smtp.example.com --no-apply
+koonj config set smtp.from koonj@example.com --no-apply
+koonj config set smtp.password '…'
+```
+
+You can also set any `.env` key the CLI doesn't manage, such as `KOONJ_TRANSFER_BACKGROUND_WORKERS` or `KOONJ_STORAGE_KEY_PROVIDER`. See the [environment variable reference](/configuration/environment-variables).
+
+### What you can't change with config set
+
+- **Database, Keycloak, and RabbitMQ passwords.** Those services keep their passwords in their data volumes, so changing `.env` alone would lock Koonj out.
+- **Values the CLI derives**, such as `KOONJ_PUBLIC_UI_URL`, `KOONJ_CORS_ALLOWED_ORIGINS`, ports, bind addresses, and `KOONJ_AGENT_CLIENT_SECRET`. The CLI points you to the setting they come from.
+- **FUSE and SMB gateways on macOS or Windows.** They need a Linux Docker host. Use [`koonj mount`](/cli/mount) instead.
+
+## Edit .env directly
+
+```bash
+koonj config edit
+```
+
+Opens `~/.koonj/deployment/.env` in `$EDITOR` and validates it when you close the editor. Then run `koonj restart` to apply it.
+
+## Reverse proxy URLs
+
+The CLI serves plain HTTP. To publish Koonj through your own TLS proxy, tell the CLI the public URLs so redirects and CORS match:
+
+```bash
+koonj config set publicUrls.ui https://koonj.example.com --no-apply
+koonj config set publicUrls.keycloak https://auth.example.com
+```
+
+Each value is an origin without a path or trailing slash.
+
+## Derived values
+
+The CLI writes these `.env` values from your settings:
+
+| `.env` key | Derived from |
+| --- | --- |
+| `KOONJ_PUBLIC_UI_URL`, `KOONJ_CORS_ALLOWED_ORIGINS` | `publicUrls.ui`, or `scheme://host:ports.ui` |
+| `KOONJ_KEYCLOAK_EXTERNAL_URL` | `publicUrls.keycloak`, or `http://host:ports.keycloak` |
+| `KOONJ_UI_BIND`, `KOONJ_KEYCLOAK_BIND`, `OPENOBSERVE_BIND` | `127.0.0.1` for a loopback host, otherwise `0.0.0.0` |
+| `KOONJ_PG_BIND` | Always `127.0.0.1` |
+| `KOONJ_DATA_MOUNT`, `KOONJ_FUSE_BACKING_DIR` | `dataDir` |
+| `KOONJ_MAIL_*` | `smtp.*` |
+| `OPENOBSERVE_*`, `KOONJ_OPENOBSERVE_URL` | `observability.*` |
+| Passwords | Generated on install, reused afterwards |

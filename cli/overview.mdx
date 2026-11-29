@@ -1,0 +1,98 @@
+---
+title: "koonj CLI"
+sidebarTitle: "Overview"
+description: "Install, configure, and run Koonj on your own machine with a single command-line tool. Docker is the only prerequisite."
+icon: "terminal"
+---
+
+The koonj CLI installs and operates Koonj on a laptop or a single server. It downloads a verified Koonj release, asks a few questions, generates every password, and starts the whole stack with Docker Compose. Later, it changes settings, upgrades, backs up, and mounts the catalog on your computer.
+
+```bash
+curl -fsSL https://github.com/atmenterprise/koonj-cli/releases/latest/download/install.sh | sh
+koonj install
+```
+
+<Columns cols={2}>
+  <Card title="Install Koonj" icon="download" href="/installation/cli">
+    Install the CLI and run the install wizard.
+  </Card>
+  <Card title="Command reference" icon="square-terminal" href="/cli/commands">
+    Every command, option, and exit code.
+  </Card>
+  <Card title="Configuration" icon="sliders" href="/cli/configuration">
+    Install without questions and change settings later.
+  </Card>
+  <Card title="How it works" icon="gears" href="/cli/how-it-works">
+    Release download, verification, and the files the CLI manages.
+  </Card>
+</Columns>
+
+## What the CLI does
+
+| Task | Command |
+| --- | --- |
+| Check that a machine can run Koonj | `koonj doctor` |
+| Install and start Koonj | `koonj install` |
+| Start, stop, and check the stack | `koonj start`, `koonj stop`, `koonj status` |
+| Read service logs | `koonj logs -f koonj-server` |
+| Change settings and apply them | `koonj config set ports.ui 8081` |
+| Upgrade with automatic backup and rollback | `koonj upgrade` |
+| Back up and restore the databases | `koonj backup`, `koonj restore` |
+| Mount the catalog as a drive or folder | `koonj mount` |
+| Remove Koonj | `koonj uninstall` |
+
+## Design principles
+
+- **Docker is the only prerequisite.** The standalone binary needs no Node.js, and the CLI pulls published images from Docker Hub.
+- **It drives Compose; it doesn't replace it.** The deployment is an ordinary Compose project in `~/.koonj/deployment`, so `docker compose` still works without the CLI.
+- **Values that must agree are derived.** URLs, CORS, Keycloak redirect URIs, ports, and bind addresses are computed from a few settings, so they can't drift apart.
+- **Secrets stay secret.** Secrets live only in a `0600` `.env`, are masked in all output, and database passwords are never regenerated.
+- **Every download is verified.** Binaries and release bundles are checked against SHA-256 checksums.
+
+## Scope
+
+The CLI targets local and single-server installs over plain HTTP. TLS termination, public hostnames, and multi-host deployments are out of scope. For those, put a reverse proxy in front and set [`publicUrls`](/cli/configuration#reverse-proxy-urls), or use the [Docker Compose deployment](/installation/docker).
+
+## Install options
+
+**macOS and Linux** (x64 or arm64):
+
+```bash
+curl -fsSL https://github.com/atmenterprise/koonj-cli/releases/latest/download/install.sh | sh
+```
+
+**Windows** (PowerShell):
+
+```powershell
+irm https://github.com/atmenterprise/koonj-cli/releases/latest/download/install.ps1 | iex
+```
+
+| Option | macOS and Linux | Windows |
+| --- | --- | --- |
+| Pin a version | `curl … \| KOONJ_VERSION=0.2.0 sh` | `$env:KOONJ_VERSION='0.2.0'; irm … \| iex` |
+| Install elsewhere | `KOONJ_INSTALL_DIR=/usr/local/bin` | `$env:KOONJ_INSTALL_DIR='C:\Tools'` |
+| Default location | `~/.local/bin/koonj` | `%LOCALAPPDATA%\Programs\koonj\koonj.exe` (added to your user `PATH`) |
+
+To update the CLI, run the install script again.
+
+**Other ways to install:**
+
+- **npm** (Node.js 22 or later): `npm install -g @appsthatmatter/koonj`. To run without installing: `npx @appsthatmatter/koonj install`.
+- **Manual download:** get the binary and `SHA256SUMS.txt` from [Releases](https://github.com/atmenterprise/koonj-cli/releases). On macOS, a binary downloaded with a browser is quarantined; run `xattr -d com.apple.quarantine koonj` first.
+
+Alpine and other musl-based Linux distributions need the npm package.
+
+## Requirements
+
+| Requirement | Details |
+| --- | --- |
+| Docker | Docker Desktop on macOS and Windows; Docker Engine or Docker Desktop on Linux. Docker 24+ and Compose 2.17+. |
+| Memory | At least 4 GB for Docker; 6 GB or more recommended |
+| Disk | About 5 GB free for images and databases |
+| Ports | 80 (console), 8180 (Keycloak), 5432 (PostgreSQL, bound to this machine). 5080 for OpenObserve. |
+
+Run `koonj doctor` to check all of them.
+
+## Supported Koonj releases
+
+Each CLI version supports a range of Koonj releases. Run `koonj` with no arguments to list the commands and the supported releases. If you ask for a newer release, `install` and `upgrade` tell you to update the CLI first.

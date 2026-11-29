@@ -1,0 +1,114 @@
+---
+title: "Notifications and alerts"
+description: "Configure the notification worker, SMTP defaults, webhook delivery, quotas, and license alerts."
+keywords: ["notifications", "SMTP", "webhooks", "Slack", "Teams", "quotas", "license"]
+icon: "bell"
+---
+
+The API and transfer workers write notification events to a PostgreSQL outbox. The notification worker routes each event through rules to channels and delivers it. Docker Compose starts the worker automatically. To create channels and rules in the console, see [Configure notifications and alerts](/guides/administration#configure-notifications-and-alerts).
+
+## Connect the worker
+
+| Settings | What to configure |
+| --- | --- |
+| Database | `KOONJ_DB_URL`, `KOONJ_DB_USERNAME`, and `KOONJ_DB_PASSWORD`, pointing at the API's database |
+| RabbitMQ | `KOONJ_RABBITMQ_HOST`, `_PORT`, `_USERNAME`, `_PASSWORD`, `_VHOST`. Set `KOONJ_RABBITMQ_SSL=true` for AMQP over TLS. |
+| Public URL | `KOONJ_PUBLIC_UI_URL`, the HTTPS console origin used in invitation links |
+
+The API owns schema changes. Start the updated API, or apply the release's SQL migrations, before you start the worker. The worker validates the schema on start.
+
+## SMTP defaults
+
+These defaults belong to the worker. Each SMTP channel can override the relay, TLS mode, credentials, sender, and templates.
+
+| Setting | Default | Purpose |
+| --- | --- | --- |
+| `KOONJ_MAIL_HOST` | empty | SMTP relay hostname |
+| `KOONJ_MAIL_PORT` | `587` | Relay port |
+| `KOONJ_MAIL_USERNAME`, `KOONJ_MAIL_PASSWORD` | empty | Relay credentials |
+| `KOONJ_MAIL_FROM` | empty | Sender mailbox |
+| `KOONJ_MAIL_TLS` | `STARTTLS` | `STARTTLS`, implicit TLS (`SSL`), or plaintext (`NONE`) |
+| `KOONJ_MAIL_TIMEOUT` | `10s` | Connect, read, and write timeout |
+| `KOONJ_MAIL_MAX_ATTEMPTS` | `3` | Attempts for transient errors and SMTP 4xx replies (1–10) |
+| `KOONJ_MAIL_RETRY_DELAY` | `30s` | Initial retry delay |
+
+With the koonj CLI, set these with `koonj config set smtp.host smtp.example.com` and the other `smtp.*` settings.
+
+## Webhook delivery
+
+| Setting | Default | Purpose |
+| --- | --- | --- |
+| `KOONJ_WEBHOOK_CONNECT_TIMEOUT` | `5s` | Connection timeout |
+| `KOONJ_WEBHOOK_REQUEST_TIMEOUT` | `10s` | Timeout per attempt |
+| `KOONJ_WEBHOOK_MAX_ATTEMPTS` | `3` | Total attempts, including the first (1–10) |
+| `KOONJ_WEBHOOK_RETRY_DELAY` | `1s` | Initial delay for network failures, timeouts, and HTTP 5xx. Backoff is exponential with jitter. |
+
+## Worker throughput
+
+| Setting | Default | Purpose |
+| --- | --- | --- |
+| `KOONJ_NOTIFICATION_EMAIL_CONCURRENCY` | `2` | SMTP consumers per worker |
+| `KOONJ_NOTIFICATION_WEBHOOK_CONCURRENCY` | `2` | Webhook consumers per worker |
+| `KOONJ_NOTIFICATION_POLL_INTERVAL` | `1s` | How often the worker checks the outbox |
+| `KOONJ_NOTIFICATION_DB_POOL_SIZE` | `4` | PostgreSQL connections per worker |
+
+## Channels
+
+| Channel | Delivery |
+| --- | --- |
+| Email (SMTP) | Inherits the worker defaults; can override them. Templates support `{title}`, `{eventType}`, and `{summary}`. |
+| Generic webhook | JSON `POST`. Custom headers can carry authorization. Optional HMAC signature. |
+| Slack | Incoming webhook with Block Kit |
+| Microsoft Teams | Incoming webhook, or a Power Automate webhook that accepts an Adaptive Card envelope |
+
+### Verify webhook signatures
+
+If you set a signing secret, each request includes `X-Koonj-Signature: sha256=<hex>`. Compute HMAC-SHA256 over the exact request body with the secret and compare it to the hex value. Use the stable `deliveryId` to detect retries.
+
+```python
+import hmac, hashlib
+
+def verify(body: bytes, header: str, secret: str) -> bool:
+    expected = hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
+    return hmac.compare_digest(header.removeprefix("sha256="), expected)
+```
+
+## Rules
+
+| Rule | Default behavior |
+| --- | --- |
+| Batch completion | Fires at 1,000 files or 10 GB (10,000,000,000 bytes). Enter one threshold to use it alone. Delivers at most once per channel per job. |
+| Transfer failure | Matches failed jobs, and can also fire when file failures reach a count |
+| Quota | Warns at 80% and alerts at 100% |
+| License | Warns 30 days before expiry. Grace and expired states have separate cooldowns. |
+
+The default cooldown is 60 minutes per rule, channel, and event key. Notification settings and delivery history apply to the whole installation.
+
+## Job email
+
+Activity email goes to the initiating user's verified sign-in address, recorded when the job is created. It requires the `email` and `email_verified` token claims. Users control delivery in **Settings → Email notifications**: global email, category mutes, and snooze. The worker rechecks preferences before every attempt and records `SUPPRESSED_OPT_OUT` when applicable.
+
+Quota and license rules send to the configured admin recipients. A channel test uses that list, or the requesting admin's verified address.
+
+## Quotas and licensing
+
+The API samples usage and reports it against configured limits. A value of `0` disables a quota.
+
+| Setting | Default | Purpose |
+| --- | --- | --- |
+| `KOONJ_QUOTA_CATALOGED_FILES` | `0` | Cataloged regular files across projects |
+| `KOONJ_QUOTA_STORAGE_CONNECTIONS` | `0` | Registered connections across projects |
+| `KOONJ_QUOTA_TRANSFER_CONCURRENCY` | `0` | Peak simultaneous file transfers per server instance |
+| `KOONJ_LICENSE_EXPIRES_AT` | empty | UTC timestamp, such as `2027-06-30T23:59:59Z` |
+| `KOONJ_LICENSE_GRACE_ENDS_AT` | empty | Optional end of the grace period |
+| `KOONJ_NOTIFICATION_LIMIT_CHECK_INTERVAL` | `1m` | Sampling interval |
+
+## Delivery guarantees
+
+- Pending outbox events and delivery tasks survive restarts.
+- The worker retries broker publishes when confirmation fails, and acknowledges messages only after it records an outcome or schedules a retry.
+- A retry after an interrupted SMTP exchange can send a duplicate if the relay already accepted the message.
+- RabbitMQ uses the durable quorum queues `koonj.notifications.email.v1` and `koonj.notifications.webhook.v1`. Invalid messages go to `koonj.notifications.invalid.v1`.
+- URLs, header values, signing secrets, and SMTP passwords are write-only through the API and stored in the server database.
+
+For node-level broker redundancy, connect the worker to a multi-node RabbitMQ cluster.

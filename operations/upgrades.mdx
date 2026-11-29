@@ -1,0 +1,67 @@
+---
+title: "Upgrade Koonj"
+description: "Upgrade a Koonj deployment safely with the koonj CLI or Docker Compose, including database migrations."
+keywords: ["upgrade", "migrations", "rollback", "release"]
+icon: "arrow-up-right-dots"
+---
+
+## Upgrade with the koonj CLI
+
+```bash
+koonj upgrade                  # latest release this CLI supports
+koonj upgrade --release 0.3.0  # a specific release
+```
+
+The upgrade:
+
+1. Takes a backup (skip it with `--no-backup`).
+2. Downloads and verifies the new release bundle.
+3. Merges your `.env` with the new template, keeping your changes and secrets and adding new settings and defaults.
+4. Pulls the new images and restarts the stack.
+5. Offers to roll back to the previous files and configuration if the new release doesn't start.
+
+Each CLI version supports a range of Koonj releases. If a release is newer than that range, update the CLI first by running the install script again. Use `--force` to re-apply the current release and `--allow-downgrade` to move to an older one.
+
+## Upgrade a Docker Compose deployment
+
+<Steps>
+  <Step title="Read the release notes">
+    Check the [release notes](https://github.com/atmenterprise/koonj/releases) and the deployment guide shipped with the new version for migration steps.
+  </Step>
+  <Step title="Drain and back up">
+    Stop accepting jobs and let active transfers finish. Keep paused jobs for users to resume after the upgrade. [Back up](/operations/maintenance#back-up) PostgreSQL and the configuration needed to recover storage credentials.
+  </Step>
+  <Step title="Test on a copy">
+    Test the upgrade against a restored copy of PostgreSQL, with access to the credential wrapping keys.
+  </Step>
+  <Step title="Stop the old release">
+    Stop the API, transfer workers, and notification workers.
+  </Step>
+  <Step title="Update the files">
+    Extract the new release. Copy your `.env` into the new `docker/` directory, and add any new settings from the new `.env.example`.
+  </Step>
+  <Step title="Migrate the schema">
+    With `KOONJ_DDL_AUTO=update`, start a single API instance so Hibernate updates the schema before you add replicas. With `validate` or `none`, apply the SQL migrations supplied for the release first.
+  </Step>
+  <Step title="Start and verify">
+    Start the API before the transfer and notification workers. Check project access and run a representative scan, archive, and recall before you resume normal traffic.
+  </Step>
+</Steps>
+
+## Schema management
+
+Koonj manages its schema with Hibernate (`KOONJ_DDL_AUTO`, default `update`). There are no Flyway or Liquibase migrations, so entity changes alter the live schema on start. If you manage the schema yourself with `validate` or `none`, apply the SQL scripts that accompany a release before starting it, using:
+
+```bash
+psql -X -v ON_ERROR_STOP=1 -f <migration>.sql
+```
+
+Upgrade notes for earlier schema changes, such as project workspaces, private projects, notifications, personal access tokens, and storage authentication, are in the deployment guide shipped with each release.
+
+## Upgrade OpenObserve from Grafana
+
+When upgrading a Compose project that used the earlier Grafana telemetry setup, add `--remove-orphans` to the start command. It removes the old telemetry containers and keeps their named volumes.
+
+## Change storage connections after an upgrade
+
+If an upgrade introduces a new credential method, connections that need attention show **Migration required**. Edit each connection, test the new method, and save. Then rotate or revoke the previously stored credentials at the provider.

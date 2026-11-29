@@ -1,0 +1,131 @@
+---
+title: "Frequently asked questions"
+sidebarTitle: "FAQ"
+description: "Answers to common questions about Koonj, its storage support, installation, security, and operations."
+icon: "circle-question"
+---
+
+## General
+
+<AccordionGroup>
+  <Accordion title="What is Koonj?">
+    Koonj is an open-source, project-scoped data catalog and tiered storage archival platform. It scans mounted storage and S3-compatible buckets, catalogs files with lineage and checksums, archives cold data to object storage, and recalls it when needed, including transparently from a file manager.
+  </Accordion>
+  <Accordion title="What does the name mean?">
+    Koonj is a faithful messenger that carries things across vast distances and reliably returns home, just as Koonj carries your files to archive storage and brings them back.
+  </Accordion>
+  <Accordion title="Is Koonj free?">
+    Yes. Koonj and the koonj CLI are open source under the GNU General Public License version 2 only (GPL-2.0-only). Deployments can configure optional quota and license limits for their own monitoring.
+  </Accordion>
+  <Accordion title="Who maintains Koonj?">
+    Koonj is developed and maintained by [Apps That Matter](https://www.appsthatmatter.uk). Contributions are welcome; see [Contribute to Koonj](/developers/contributing).
+  </Accordion>
+</AccordionGroup>
+
+## Storage
+
+<AccordionGroup>
+  <Accordion title="Which storage does Koonj support?">
+    Mounted storage (local directories, NAS, and SMB/CIFS shares mounted on the host) and S3-compatible object storage: Amazon S3, MinIO, RustFS, Scality, LocalStack, and other S3-compatible endpoints.
+  </Accordion>
+  <Accordion title="Does Koonj copy my files when it scans?">
+    No. A scan records metadata, such as path, size, timestamps, and attributes, in the catalog. File contents move only when you run an archive or recall.
+  </Accordion>
+  <Accordion title="What's the difference between Copy and Purge?">
+    **Copy** uploads and verifies the file and leaves the original in place. **Purge** also replaces the verified source file with a small archive link to free disk space. Purge requires the `TRANSFER_PURGE` permission, which only administrators have by default.
+  </Accordion>
+  <Accordion title="How does Koonj make sure a file arrived intact?">
+    Koonj computes SHA-256 checksums for the source and destination of each transfer and records them in the file's lineage. The console marks a transfer **Verified** when they match. A Purge only replaces the source after a verified archive.
+  </Accordion>
+  <Accordion title="Can I archive to Glacier?">
+    Yes, choose the storage class when you archive. Objects in Glacier Flexible Retrieval or Deep Archive must be restored by the provider before Koonj can read them. Koonj starts the restore for interactive recalls and reports the provider's estimate. The connection needs `s3:RestoreObject`.
+  </Accordion>
+  <Accordion title="What's the largest file Koonj can archive?">
+    Multipart uploads support objects up to 625 GiB, subject to your provider's limits.
+  </Accordion>
+  <Accordion title="Can users open archived files without the console?">
+    Yes. The [transparent recall gateway](/installation/recall-gateway) presents archive links as regular files over FUSE and SMB. Opening a file recalls it automatically. On a workstation, [`koonj mount`](/cli/mount) does the same.
+  </Accordion>
+</AccordionGroup>
+
+## Installation
+
+<AccordionGroup>
+  <Accordion title="What's the fastest way to try Koonj?">
+    Install the [koonj CLI](/installation/cli) and run `koonj install`. Docker is the only prerequisite.
+  </Accordion>
+  <Accordion title="Should I use the CLI or Docker Compose?">
+    Use the CLI for a laptop or single server over HTTP. Use the [Docker Compose deployment](/installation/docker) when you need TLS, public hostnames, cloud workload identity, or full control. See [Choose an installation method](/installation/overview).
+  </Accordion>
+  <Accordion title="Does Koonj run on Apple Silicon or ARM servers?">
+    Yes. The Koonj images are published for `linux/amd64` and `linux/arm64`. Only the Samba image used by the Linux `smb` profile is amd64-only.
+  </Accordion>
+  <Accordion title="Can I run Koonj on Windows?">
+    Yes, with Docker Desktop using the WSL 2 backend and Linux containers. The FUSE and SMB gateway containers need a Linux host; on Windows, use `koonj mount` with WinFsp.
+  </Accordion>
+  <Accordion title="Can I run Koonj without Docker?">
+    The supported deployments use Docker Compose. Developers can run the API and console from source; see [Develop Koonj locally](/developers/local-development).
+  </Accordion>
+  <Accordion title="Does the CLI support HTTPS?">
+    No. The CLI serves plain HTTP. Put a TLS reverse proxy in front and set `publicUrls.ui` and `publicUrls.keycloak`, or use the Docker Compose deployment.
+  </Accordion>
+  <Accordion title="Can I run two Koonj installs on one machine?">
+    Yes. Set a different `KOONJ_HOME` and `KOONJ_PROJECT_NAME` for each install, and use different ports.
+  </Accordion>
+</AccordionGroup>
+
+## Security and access
+
+<AccordionGroup>
+  <Accordion title="How do users sign in?">
+    Through Keycloak. You can use local accounts, LDAP or Active Directory, external OIDC or SAML providers, and Google or GitHub sign-in. See [Identity and sign-in](/configuration/identity).
+  </Accordion>
+  <Accordion title="Where are storage credentials kept?">
+    Koonj prefers workload identity, so many deployments store no keys at all. If you store access keys, Koonj encrypts them with AES-256-GCM under an AWS KMS or local wrapping key before saving them in PostgreSQL, and never returns them through the API. See [Storage authentication](/configuration/storage-authentication).
+  </Accordion>
+  <Accordion title="Can projects see each other's data?">
+    No. Every request is scoped to one project, and queries filter by it. Use separate mount roots, buckets, or prefixes per project for physical separation.
+  </Accordion>
+  <Accordion title="Why does a new account get the administrator role?">
+    The realm's **Koonj Administrators** default group grants `KOONJ_ADMIN` to new registrations, which then administer their own private project. Change the default group or turn off self-registration in Keycloak if that doesn't suit your deployment.
+  </Accordion>
+  <Accordion title="I lost the passwords the CLI generated. What now?">
+    Account passwords are saved in `~/.koonj/initial-credentials.txt` until you delete it. Run `koonj config get KEYCLOAK_ADMIN_PASSWORD --reveal` to sign in to the Keycloak admin console and reset any account's password.
+  </Accordion>
+</AccordionGroup>
+
+## Operations
+
+<AccordionGroup>
+  <Accordion title="How do I back up Koonj?">
+    Back up the Koonj and Keycloak databases, the configuration, and your storage wrapping keys. With the CLI, run `koonj backup`. See [Day-to-day operations](/operations/maintenance#back-up).
+  </Accordion>
+  <Accordion title="How do I scale Koonj?">
+    Scale `koonj-transfer-worker` for more transfer throughput, `koonj-server` for API load, and route mounts to worker pools. See [Transfer workers and scaling](/configuration/transfer-workers).
+  </Accordion>
+  <Accordion title="Why was my job rejected with 409?">
+    Another active job has reserved overlapping paths. Wait for it to finish or pause, then submit again.
+  </Accordion>
+  <Accordion title="What happens if a worker crashes mid-transfer?">
+    The job keeps its path reservations, because the worker might still be writing. An operator confirms the worker is gone, reconciles storage, and releases the job. See [Recover a stalled job](/architecture/transfers#recover-a-stalled-job).
+  </Accordion>
+  <Accordion title="Can I change the database password after installing?">
+    Not by editing `.env`. PostgreSQL, Keycloak, and RabbitMQ store their passwords in their data volumes. Change the password inside the service first, then update `.env` to match.
+  </Accordion>
+</AccordionGroup>
+
+## Integrations
+
+<AccordionGroup>
+  <Accordion title="Is there an API?">
+    Yes. Everything in the console is available through the REST API under `/api/v1`, with OpenAPI at `/v3/api-docs` and Swagger UI at `/swagger-ui/start`. See the [API guide](/api/overview).
+  </Accordion>
+  <Accordion title="Can I use Koonj with AI assistants?">
+    Yes. Koonj includes an MCP server for Claude Desktop, Cursor, Windsurf, and custom agents. See [Connect an MCP client](/api/mcp).
+  </Accordion>
+  <Accordion title="Which notification channels are supported?">
+    SMTP email, generic HMAC-signed webhooks, Slack, and Microsoft Teams.
+  </Accordion>
+</AccordionGroup>
+
+Didn't find your answer? [Get support](/support).

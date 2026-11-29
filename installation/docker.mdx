@@ -1,24 +1,89 @@
 ---
-title: "Install with Docker on a cloud host"
+title: "Install with Docker Compose"
 sidebarTitle: "Install with Docker"
-description: "Deploy Koonj, Keycloak, PostgreSQL, and RabbitMQ with the packaged Docker Compose stack."
-keywords: ["Docker Compose", "production", "installation"]
+description: "Deploy Koonj, Keycloak, PostgreSQL, and RabbitMQ on a cloud host with the packaged Docker Compose stack."
+keywords: ["Docker Compose", "production", "installation", "cloud"]
+icon: "docker"
 ---
 
-Provision a cloud host with access to your mounted filesystem and S3-compatible bucket. Use Docker Engine 24 or later with Compose v2. Allow at least 4 GB RAM and 20 GB disk space for the stack. The deployment guide recommends 8 GB RAM. Plan additional capacity for your own data.
+Use this method when you want full control of the deployment on a cloud host. For a guided install on one machine, use the [koonj CLI](/installation/cli) instead.
+
+## Before you begin
+
+- A Linux host with Docker Engine 24 or later and Compose v2. Allow at least 4 GB RAM (8 GB recommended) and 20 GB of disk for the stack, plus capacity for your data.
+- Access from the host to the filesystem you want to catalog and to your S3-compatible storage.
+- DNS names and TLS certificates for the console and Keycloak, served through a reverse proxy.
+
+## Get the release
+
+<Tabs>
+  <Tab title="Deployment ZIP">
+    Download `koonj-<version>-koonj-deployment.zip` and `SHA256SUMS.txt` from the same [GitHub release](https://github.com/atmenterprise/koonj/releases). Verify and extract it:
+
+    ```bash
+    sha256sum --ignore-missing -c SHA256SUMS.txt
+    unzip koonj-<version>-koonj-deployment.zip
+    cd koonj-<version>/docker
+    ```
+
+    The ZIP builds images locally from the included JARs and UI assets, so use `--build` when you start the stack. You can also [build the ZIP from source](/developers/local-development#build-the-deployment-zip).
+  </Tab>
+  <Tab title="CLI bundle">
+    Download `koonj-cli-<version>.tar.gz` from the release. Its root matches the ZIP's `docker/` directory, but it pulls the published `appsthatmatter/koonj-*` images instead of building them.
+
+    ```bash
+    tar -xzf koonj-cli-<version>.tar.gz
+    cd koonj-cli-<version>
+    docker compose pull
+    ```
+
+    Omit `--build` from the commands below.
+  </Tab>
+</Tabs>
 
 ## Configure the deployment
 
-1. Download `koonj-<version>-koonj-deployment.zip` and `SHA256SUMS.txt` from the same [GitHub release](https://github.com/atmenterprise/koonj/releases), or [build the ZIP from source](/developers/local-development#build-the-deployment-zip). For a downloaded ZIP, run `sha256sum -c SHA256SUMS.txt` from the download directory. Extract the ZIP and enter its `docker/` directory.
-2. Copy `.env.example` to `.env`.
+<Steps>
+  <Step title="Create the environment file">
+    ```bash
+    cp .env.example .env
+    chmod 600 .env
+    ```
+  </Step>
+  <Step title="Set the required secrets">
+    Replace every `CHANGE_ME` placeholder with a strong, unique value:
 
-   ```bash
-   cp .env.example .env
-   ```
+    ```properties
+    KOONJ_DB_PASSWORD=<strong password>
+    KEYCLOAK_DB_PASSWORD=<strong password>
+    KEYCLOAK_ADMIN_PASSWORD=<strong password>
+    KOONJ_RABBITMQ_PASSWORD=<strong password>
+    ```
 
-3. Replace all `CHANGE_ME` placeholders in `.env`, including `KOONJ_DB_PASSWORD`, `KEYCLOAK_DB_PASSWORD`, `KEYCLOAK_ADMIN_PASSWORD` and `KOONJ_RABBITMQ_PASSWORD`.
-4. Set `KOONJ_DATA_MOUNT` to the host directory you want to catalog. The server and transfer worker see it as `/mnt/koonj`.
-5. [Configure Keycloak and the console origin](/installation/configuration#configure-keycloak) before starting the stack.
+    <Warning>
+    PostgreSQL, Keycloak, and RabbitMQ save these passwords in their data volumes on first start. Changing `.env` later doesn't change them and locks Koonj out.
+    </Warning>
+  </Step>
+  <Step title="Set the public URLs">
+    ```properties
+    KOONJ_PUBLIC_UI_URL=https://koonj.example.com
+    KOONJ_CORS_ALLOWED_ORIGINS=https://koonj.example.com
+    KOONJ_KEYCLOAK_EXTERNAL_URL=https://auth.example.com
+    ```
+
+    `KOONJ_KEYCLOAK_EXTERNAL_URL` is the browser-facing Keycloak base URL, without the realm path. The API also uses it to validate the token issuer. `KOONJ_PUBLIC_UI_URL` fills the `koonj-ui` client's redirect URIs on Keycloak's first realm import and is used in invitation links. See [Identity and sign-in](/configuration/identity).
+  </Step>
+  <Step title="Mount your data">
+    Set `KOONJ_DATA_MOUNT` to the absolute host directory you want to catalog. The server and transfer worker see it as `/mnt/koonj`.
+
+    ```properties
+    KOONJ_DATA_MOUNT=/mnt/shared-storage
+    ```
+  </Step>
+  <Step title="Configure storage authentication">
+    Choose how Koonj reaches object storage, such as an EC2 instance profile or encrypted access keys. See [Storage authentication](/configuration/storage-authentication).
+  </Step>
+</Steps>
 
 ## Start and verify
 
@@ -28,21 +93,54 @@ docker compose ps
 curl -fsS http://localhost/actuator/health
 ```
 
-Use the configured `KOONJ_UI_PORT` if you changed it from port 80. Open the same console URL in your browser and sign in. Compose starts the database, identity provider, API, transfer worker, notification worker, RabbitMQ, and web console. The notification worker shares the database with the API and uses RabbitMQ to deliver queued messages.
+Compose starts PostgreSQL and RabbitMQ, then Keycloak and the API. The console waits for the API. The transfer and notification workers wait for the API and RabbitMQ. Use your `KOONJ_UI_PORT` if you changed it from `80`.
 
-`docker compose down` stops the stack and preserves its named volumes. Start it again with `docker compose up -d --wait`. For an existing installation, review [database upgrades](/installation/operations#upgrade-an-existing-database) before replacing the stack.
+Open the console URL and sign in. The realm template contains development-only accounts: replace them or change their passwords in Keycloak before you expose the service.
 
-## Enable observability
+| Service | Container | Exposure |
+| --- | --- | --- |
+| PostgreSQL 18 | `postgres` | `KOONJ_PG_BIND:KOONJ_PG_PORT`, `127.0.0.1:5432` by default |
+| Keycloak 26.8 | `keycloak` | `KOONJ_KEYCLOAK_BIND:KOONJ_KEYCLOAK_PORT`, `127.0.0.1:8180` by default |
+| Koonj API | `koonj-server` | Internal; proxied by `koonj-ui` |
+| Transfer worker | `koonj-transfer-worker` | Internal |
+| RabbitMQ 4.2 | `rabbitmq` | Internal |
+| Notification worker | `koonj-notification-worker` | Internal |
+| Web console | `koonj-ui` | `KOONJ_UI_BIND:KOONJ_UI_PORT`, `0.0.0.0:80` by default |
+| FUSE gateway | `koonj-fuse` | `fuse` or `smb` profile |
+| SMB share | `koonj-smb` | `smb` profile, `KOONJ_SMB_BIND:445` |
 
-The standard stack leaves telemetry export disabled. In `.env`, set `OPENOBSERVE_ROOT_EMAIL`, `OPENOBSERVE_ROOT_PASSWORD`, and `OPENOBSERVE_AUTHORIZATION`. The authorization value is `Basic ` followed by the Base64-encoded `email:password` for ingestion. Set `KOONJ_OPENOBSERVE_URL` to the browser-facing OpenObserve URL, such as `http://localhost:5080/web`. Set `KOONJ_OPENOBSERVE_ORGANIZATION` if you use an organization other than `default`.
+## Stop and restart
 
 ```bash
-docker compose -f docker-compose.yml -f docker-compose.otel.yml up -d --build --wait
-curl -fsS http://127.0.0.1:5080/healthz
+docker compose down          # stops the stack and keeps named volumes
+docker compose up -d --wait  # starts it again
 ```
 
-Use both Compose files in subsequent commands. In Koonj, open **Administration → Observability**. Run a scan or transfer, then look for the `koonj.job.execution` trace, job execution metrics, and the `koonj_server` log stream.
+For an existing installation, read [Upgrade Koonj](/operations/upgrades) before replacing the stack.
 
-When sign-in works, [register your storage](/guides/administration#storage-connections) and run the [quickstart](/quickstart).
+## Scale services
 
-To expose archived files through a native file manager, configure the [transparent recall gateway](/installation/recall-gateway).
+```bash
+docker compose up -d --scale koonj-server=3 --scale koonj-transfer-worker=3
+```
+
+When you scale `koonj-server`, the Nginx upstream in `koonj-ui` resolves replicas through Docker DNS round-robin. For production, put an external load balancer, such as HAProxy or Traefik, in front. Route the MCP endpoints to a single instance; see [Connect an MCP client](/api/mcp#configure-a-reverse-proxy). For worker pools and capacity, see [Transfer workers and scaling](/configuration/transfer-workers).
+
+## Optional components
+
+<Columns cols={2}>
+  <Card title="Observability" icon="chart-line" href="/configuration/observability">
+    Add OpenObserve for logs, metrics, traces, and dashboards.
+  </Card>
+  <Card title="Transparent recall" icon="hard-drive" href="/installation/recall-gateway">
+    Expose archived files through FUSE and SMB.
+  </Card>
+  <Card title="Notifications" icon="bell" href="/configuration/notifications">
+    Configure SMTP defaults and webhook delivery.
+  </Card>
+  <Card title="Security checklist" icon="shield-check" href="/operations/security-checklist">
+    Harden the deployment before going live.
+  </Card>
+</Columns>
+
+When sign-in works, [register your storage](/guides/administration#storage-connections) and run the [quickstart](/quickstart#archive-and-recall).

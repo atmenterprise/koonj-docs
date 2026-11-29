@@ -1,46 +1,149 @@
 ---
 title: "Set up transparent recall"
-description: "Use a Linux FUSE gateway and optional SMB share to open archived files from native file managers."
-keywords: ["FUSE", "SMB", "Samba", "transparent recall"]
+description: "Use a Linux FUSE gateway and an optional SMB share to open archived files from native file managers."
+keywords: ["FUSE", "SMB", "Samba", "transparent recall", "vfs_offline"]
+icon: "hard-drive"
 ---
 
-The gateway presents a mounted view of a Koonj backing directory. When a client reads the contents of an archive link, the gateway requests a restore and serves the file. You can use the Linux mount directly or export it as a read-only SMB share for Windows, macOS, and Linux clients.
+When you archive with **Purge**, Koonj replaces each source file with an archive link. The recall gateway presents a mounted view of the backing directory in which those links look like the original files. When a client reads a file's contents, the gateway requests a recall and serves the restored file. You can use the Linux mount directly or export it as a read-only SMB share for Windows, macOS, and Linux clients.
 
-## Prepare and configure the gateway
+The gateway authenticates to Keycloak as the `koonj-agent` service account, so users never see a Keycloak prompt when they open a file.
 
-1. Use a Linux cloud host running Docker Engine with `/dev/fuse` and a backing filesystem such as ext4. From the packaged `docker/` directory, run `sudo ./setup-host-mount.sh`. On distributions other than Debian and Ubuntu, install the FUSE packages required by the script first.
-2. Use the prepared host paths `/srv/koonj/backing` and `/srv/koonj/share` or override them in the script and Compose environment. For packaged Docker, set `KOONJ_DATA_MOUNT` and `KOONJ_FUSE_BACKING_DIR` to the same host backing directory. Set `KOONJ_FUSE_MOUNT_POINT` to the prepared share and keep `KOONJ_FUSE_ALLOW_OTHER=true` for Samba and local users.
-3. Give the API write access to the backing directory. In the packaged Docker stack, register `/mnt/koonj` as the mounted Koonj source.
-4. In Keycloak, copy the confidential `koonj-agent` client secret from **Clients → koonj-agent → Credentials** into `KOONJ_AGENT_CLIENT_SECRET` in `.env`. The service account needs `KOONJ_OPERATOR` and the `koonj-server` token audience. For a project-specific mount, set `KOONJ_AGENT_PROJECT_ID` and include that project in the server's `KOONJ_PROJECTS_AGENT_IDS` allowlist. The gateway otherwise uses **Default project**.
+<Info>
+**Using the koonj CLI?** On Linux, answer yes to the FUSE and SMB questions during `koonj install`, or run `koonj config set fuse.enabled true` and `koonj config set fuse.smb true`. The CLI fills in the agent secret and starts the gateways. To mount the catalog on a macOS or Windows workstation instead, use [`koonj mount`](/cli/mount).
+</Info>
+
+## Prepare the Linux host
+
+Use a Linux Docker Engine host with `/dev/fuse` and a backing filesystem that stores short symbolic links inline, such as ext4. Mount propagation requires Linux bind mounts on the Docker daemon host.
+
+From the packaged `docker/` directory, run the setup script:
 
 ```bash
-docker compose --profile fuse up -d --build koonj-fuse
-docker compose --profile fuse ps
-findmnt --mountpoint /srv/koonj/share
+sudo ./setup-host-mount.sh
 ```
 
-## Connect over SMB
+On Debian and Ubuntu, the script installs `fuse3` and the FUSE 2 compatibility library. It creates `/srv/koonj/backing` and `/srv/koonj/share` and bind-mounts the share with shared propagation. On other distributions, install the equivalent packages first. Add the `/etc/fstab` entry the script prints to keep the mount across reboots. To use custom paths, set `KOONJ_FUSE_BACKING_DIR` and `KOONJ_FUSE_MOUNT_POINT` in the script's environment.
 
-Set `KOONJ_SMB_PASSWORD` for the share account `koonj` and `KOONJ_SMB_BIND` to the host’s private network address. The default SMB port is 445.
+## Configure and start the gateway
+
+<Steps>
+  <Step title="Point Koonj at the backing directory">
+    In `.env`, set `KOONJ_DATA_MOUNT` and `KOONJ_FUSE_BACKING_DIR` to the same host backing directory. The server sees it at `/mnt/koonj`, and the gateway sees it at `/mnt/koonj-backing`. Set `KOONJ_FUSE_MOUNT_POINT` to the prepared share and keep `KOONJ_FUSE_ALLOW_OTHER=true` for Samba and local users.
+
+    ```properties
+    KOONJ_DATA_MOUNT=/srv/koonj/backing
+    KOONJ_FUSE_BACKING_DIR=/srv/koonj/backing
+    KOONJ_FUSE_MOUNT_POINT=/srv/koonj/share
+    KOONJ_FUSE_ALLOW_OTHER=true
+    ```
+  </Step>
+  <Step title="Register the source">
+    Give the API write access to the backing directory so it can replace links and restore files. In Koonj, register `/mnt/koonj` as a mounted storage connection.
+  </Step>
+  <Step title="Configure the agent credentials">
+    In Keycloak, open the `koonj` realm and copy the secret from **Clients → koonj-agent → Credentials** into `KOONJ_AGENT_CLIENT_SECRET` in `.env`.
+
+    The service account needs the `KOONJ_OPERATOR` realm role and the `koonj-server` audience. A realm imported before the agent client existed needs it configured manually: enable client authentication and service accounts, assign `KOONJ_OPERATOR`, keep the `roles` client scope, and add `koonj-server` as an access token audience.
+  </Step>
+  <Step title="Choose the project">
+    The gateway uses **Default project**. For a project-specific mount, set `KOONJ_AGENT_PROJECT_ID` and add that project ID to the server's `KOONJ_PROJECTS_AGENT_IDS` allowlist.
+  </Step>
+  <Step title="Start the gateway">
+    ```bash
+    docker compose --profile fuse up -d --build koonj-fuse
+    docker compose --profile fuse ps
+    findmnt --mountpoint /srv/koonj/share
+    ```
+    Clients on the gateway host can now use `/srv/koonj/share` directly.
+  </Step>
+</Steps>
+
+## Export the share over SMB
+
+Set `KOONJ_SMB_PASSWORD` for the Samba account `koonj`. Set `KOONJ_SMB_BIND` to the gateway's LAN address for remote access. The default port is `445`. Limit access to the intended network.
 
 ```bash
 docker compose --profile smb up -d --build koonj-smb
 docker compose --profile smb ps
 ```
 
-| Client | How to connect |
-| --- | --- |
-| Windows Explorer | Open `\\gateway-host\Koonj` or map it as a network drive. |
-| macOS Finder | Press Command-K and enter `smb://gateway-host/Koonj`. |
-| Linux file manager | Open `smb://gateway-host/Koonj`, or use `/srv/koonj/share` on the gateway. |
+The `smb` profile also starts the FUSE gateway. The sidecar waits for the live mount, then exports a read-only share named `Koonj`. Its `vfs_offline` module marks every entry offline, so Windows Explorer avoids reading files to build thumbnails. Opening a handle to read file properties doesn't trigger a recall; only reading contents does.
 
-Sign in with the Samba share credentials. The gateway uses its own Keycloak service account for recall.
+## Connect clients
+
+<Tabs>
+  <Tab title="Windows">
+    1. Open File Explorer and enter `\\gateway-host\Koonj` in the address bar.
+    2. Enter the SMB username `koonj` and password when prompted.
+    3. To assign a drive letter, select **This PC → Map network drive**, choose a free letter such as `K:`, and enter the same path. Select **Reconnect at sign-in** to reconnect automatically.
+
+    Close the **Preview pane** to avoid unintended recalls. To compare a checksum:
+    ```powershell
+    Get-FileHash -Algorithm SHA256 -LiteralPath '\\gateway-host\Koonj\probe.txt'
+    ```
+    The share can keep showing the Offline attribute after a recall. Check the catalog for the current storage state.
+  </Tab>
+  <Tab title="macOS">
+    1. In Finder, choose **Go → Connect to Server** or press **Command-K**.
+    2. Enter `smb://gateway-host/Koonj` and click **Connect**.
+    3. Choose **Registered User** and enter the SMB credentials. The share appears under **Locations**.
+
+    Use **List** view, hide the Preview pane, turn off **Show icon preview**, and keep Quick Look closed, because previews read file contents. To compare a checksum:
+    ```bash
+    shasum -a 256 "/Volumes/Koonj/probe.txt"
+    ```
+  </Tab>
+  <Tab title="Linux">
+    - On the gateway host, browse `/srv/koonj/share` directly.
+    - From another host, open `smb://gateway-host/Koonj` in your file manager, such as GNOME Files or Dolphin, and sign in as `koonj`.
+  </Tab>
+</Tabs>
+
+The share is read-only. Save edited copies to a writable location.
 
 ## Verify with a disposable file
 
-1. Create a test file in the backing directory and record its SHA-256 checksum.
-2. Archive it to an S3 target with **Purge** and `STANDARD`. Wait for the job to complete and confirm the backing path is a symbolic link.
-3. Open the test file through the gateway mount or SMB share. The backing path should become a regular file and its SHA-256 checksum should match the original.
-4. If a device recalls files while browsing, disable thumbnail previews or indexing for the share. These features can read file contents in the background.
+<Steps>
+  <Step title="Create a test file">
+    ```bash
+    sha256sum /srv/koonj/backing/probe.txt
+    ```
+  </Step>
+  <Step title="Archive it with Purge">
+    As an administrator, archive the file to an S3 target with **Purge** and the `STANDARD` storage class. Wait for the job to complete.
+  </Step>
+  <Step title="Inspect the link">
+    ```bash
+    readlink /srv/koonj/backing/probe.txt
+    stat -c 'type=%F allocated_blocks=%b' /srv/koonj/backing/probe.txt
+    stat -c 'type=%F logical_bytes=%s allocated_blocks=%b' /srv/koonj/share/probe.txt
+    ```
+    The backing link should hold `koonj-ref:/<uuid>` with `allocated_blocks=0` on ext4. The virtual file should show the original size.
+  </Step>
+  <Step title="Open it through the gateway">
+    Open `probe.txt` from the share, or run `cat /srv/koonj/share/probe.txt` on the gateway. The file should open with its original contents and no Keycloak prompt.
+  </Step>
+  <Step title="Confirm the recall">
+    ```bash
+    test -f /srv/koonj/backing/probe.txt && test ! -L /srv/koonj/backing/probe.txt
+    sha256sum /srv/koonj/backing/probe.txt
+    ```
+    The backing path is a regular file again, the checksum matches, and the catalog shows `LOCAL_ONLY`. Interactive recalls run with priority 100.
+  </Step>
+</Steps>
 
-If a Glacier Flexible Retrieval or Deep Archive object needs a restore, the server starts it and the gateway returns a retryable open error. Check `docker compose logs koonj-fuse` for the estimate and try again when the object is ready. The archive connection needs `s3:RestoreObject` in addition to read access.
+## Cold storage
+
+If an object has moved to Glacier Flexible Retrieval or Deep Archive, the server starts an S3 restore and returns HTTP `202` with an estimate. The client sees a retryable open error. Check `docker compose logs koonj-fuse` for the estimate and retry when the object is ready. The archive connection needs `s3:RestoreObject` in addition to read access.
+
+## Troubleshooting
+
+| Symptom | What to check |
+| --- | --- |
+| Files recall while browsing | Disable thumbnails, previews, and indexing for the share. |
+| Can't reach the share | From Windows, run `Test-NetConnection gateway-host -Port 445`. Check `KOONJ_SMB_BIND` and the firewall. |
+| Credentials rejected | Use the `koonj` SMB account. Disconnect existing mappings before reconnecting with new credentials. |
+| File fails to open temporarily | Check `docker compose logs koonj-fuse`. A cold object may still be restoring. |
+| Legacy archive links | Recall them through the catalog and purge them again to produce UUID links. |
+| Schema error after upgrade | If you manage the schema without Hibernate, add `transfer_jobs.priority integer NOT NULL DEFAULT 5` before upgrading the server. |

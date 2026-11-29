@@ -1,0 +1,148 @@
+---
+title: "Storage authentication"
+description: "Choose how Koonj authenticates to mounted and object storage, and protect stored credentials with KMS or local wrapping keys."
+keywords: ["AWS", "IAM role", "external ID", "KMS", "Secrets Manager", "credentials"]
+icon: "key"
+---
+
+Koonj defaults to host or workload identity where possible. Object storage can also use an AWS Secrets Manager reference, or access keys that Koonj encrypts before they reach PostgreSQL.
+
+## Choose a method
+
+| Storage | Method | Setup |
+| --- | --- | --- |
+| Local, NAS, SMB/CIFS | `HOST_IDENTITY` | Register a path the API and worker service accounts can read and write. Mount SMB shares on Linux using the host's Kerberos identity or protected mount credentials. |
+| AWS S3 in a dedicated deployment | `AWS_DEFAULT_CHAIN` (**AWS workload identity**) | The AWS SDK uses the deployment's temporary credentials, such as an ECS task role, EC2 instance profile, Kubernetes web identity, or IAM Roles Anywhere. |
+| AWS S3 in a customer account | `AWS_ASSUME_ROLE` (**Assume AWS IAM role**) | Configure a customer IAM role that trusts the Koonj workload and requires the project's external ID. |
+| MinIO, RustFS, Scality, Custom S3 | `ENCRYPTED_CREDENTIALS` or `SECRET_REF` | Access keys encrypted by Koonj, or an AWS Secrets Manager reference. Prefer temporary sessions through Secrets Manager where supported. |
+| AWS S3 with a legacy static key | `ENCRYPTED_CREDENTIALS` or `SECRET_REF` | Omit `endpointUrl` for AWS S3. |
+
+Custom S3 endpoints must use HTTPS. `KOONJ_STORAGE_ALLOW_INSECURE_ENDPOINTS=true` allows HTTP for isolated development environments such as LocalStack.
+
+<Warning>
+The packaged `docker-compose.yml` sets `KOONJ_STORAGE_ALLOW_INSECURE_ENDPOINTS: "true"` on `koonj-server` and `koonj-transfer-worker`. For production, override it to `"false"` with a Compose overlay so only HTTPS endpoints are accepted.
+</Warning>
+
+## Use AWS workload identity
+
+On Amazon ECS, assign IAM **task roles** to the API and transfer worker tasks. On EC2, attach an **instance profile** and make sure both containers can reach the instance metadata service (IMDSv2). Keep `KOONJ_AWS_ALLOW_DEFAULT_CHAIN=true` for a dedicated deployment that uses its own bucket.
+
+In Koonj, add an **AWS S3** connection, choose **AWS workload identity**, enter the bucket and its region, leave the endpoint empty, and turn off **Path-style access**. Click **Test Connection**, then **Save connection**.
+
+To test against real S3 from a local Compose stack, see [Connect object storage](/guides/connect-storage#amazon-s3-from-a-local-stack).
+
+## Connect a customer AWS bucket
+
+<Steps>
+  <Step title="Prepare the Koonj workload">
+    Give the API and transfer workers a temporary AWS workload identity. Remove any long-lived environment or profile key the SDK chain might pick up first. In a shared deployment, set `KOONJ_AWS_ALLOW_DEFAULT_CHAIN=false` so customers can't use the deployment's own S3 permissions.
+  </Step>
+  <Step title="Set the external ID namespace">
+    Generate a UUID with `uuidgen` and set it as `KOONJ_AWS_EXTERNAL_ID_NAMESPACE`. Use the same value on every API replica and worker, and include it in configuration backups. Grant the workload `sts:AssumeRole` on the approved customer role ARNs.
+  </Step>
+  <Step title="Get the external ID">
+    In the project, add an **AWS S3** connection, choose **Assume AWS IAM role**, enter the role ARN, and click **Get external ID**. Automation can call `GET /api/v1/connections/aws-external-id?roleArn=...`. The external ID is stable per project and AWS account.
+  </Step>
+  <Step title="Configure the customer role">
+    In the customer role's trust policy, allow `sts:AssumeRole` for the exact Koonj workload role and require a `StringEquals` condition on `sts:ExternalId` with that value. Scope the permissions policy to the bucket and optional prefix:
+
+    | Permission | Needed for |
+    | --- | --- |
+    | `s3:ListBucket` (with an `s3:prefix` condition of `<prefix>/*` if you use a prefix) | Browsing and scans |
+    | `s3:GetObject` | Recall |
+    | `s3:PutObject`, `s3:AbortMultipartUpload`, `s3:ListMultipartUploadParts` | Archive |
+    | `s3:DeleteObject` | Write probes and recall with deletion |
+    | `s3:RestoreObject` | Recall from cold storage classes |
+    | KMS key permissions | Buckets encrypted with SSE-KMS |
+
+    Koonj also applies a session policy limited to the storage location and its supported S3 operations. Write probes create, read, and delete a temporary object under `.koonj-transfer/` in the configured prefix.
+  </Step>
+  <Step title="Test and save">
+    Enter the bucket's region, use the AWS endpoint, test access, and save. The prefix becomes the connection root, and catalog paths are relative to it. To change the root of a cataloged location, register a separate connection.
+  </Step>
+</Steps>
+
+## Use AWS Secrets Manager
+
+Set `KOONJ_AWS_SECRETS_REGION`. Grant the workload `secretsmanager:GetSecretValue` on the allowed project secrets, plus `kms:Decrypt` on the customer-managed key if used.
+
+In Koonj, use a reference such as `aws-sm:archive-storage` for the secret `koonj/<project-uuid>/archive-storage`. Koonj reads the current version. The secret is a JSON object:
+
+```json
+{
+  "accessKeyId": "AKIA...",
+  "secretAccessKey": "...",
+  "bucket": "archive-bucket",
+  "endpointUrl": "https://s3.example.com",
+  "objectPrefix": "koonj/",
+  "sessionToken": "...",
+  "expiresAt": "2027-01-01T00:00:00Z"
+}
+```
+
+`endpointUrl` is required for custom S3 targets, and `objectPrefix` when the connection uses one. `sessionToken` and `expiresAt` (ISO-8601) are for temporary sessions.
+
+## Encrypt credentials before storing them
+
+To use **Encrypted access keys**, enable a wrapping key provider on the API and every transfer worker. All replicas that share a database need the active key and every retained key.
+
+| Setting | Value |
+| --- | --- |
+| `KOONJ_STORAGE_KEY_PROVIDER` | `aws-kms` for AWS-backed or shared deployments, `local` for disconnected deployments, or `disabled` (default) when you use only identity and Secrets Manager |
+| `KOONJ_STORAGE_KMS_KEY_ARN` | Full ARN of a symmetric customer-managed KMS key. Use the key ARN, not an alias. |
+| `KOONJ_STORAGE_KMS_PREVIOUS_KEY_ARNS` | Comma-separated ARNs of previous keys kept for decryption |
+| `KOONJ_STORAGE_LOCAL_ACTIVE_KEY` | ID of the local key used for new writes, for example `v1` |
+| `KOONJ_STORAGE_LOCAL_KEYS` | Comma-separated `key-id:base64-key` pairs. Each key is 32 random bytes in standard Base64. |
+| `KOONJ_STORAGE_SECRET_CACHE_TTL` | Maximum reuse time for resolved credentials. Default `PT30S`, range 1–300 seconds. |
+
+<Tabs>
+  <Tab title="AWS KMS">
+    Grant the API `kms:GenerateDataKey` on the active key, and the API and workers `kms:Decrypt` on their approved keys. Restrict the key policy to the deployment. The encryption context includes `purpose=koonj-storage-credential-v1`, the project, the connection ID, and the revision. These identifiers can appear in CloudTrail.
+
+    ```properties
+    KOONJ_STORAGE_KEY_PROVIDER=aws-kms
+    KOONJ_STORAGE_KMS_KEY_ARN=arn:aws:kms:eu-west-2:111122223333:key/...
+    ```
+  </Tab>
+  <Tab title="Local key">
+    Generate each key once with a CSPRNG and store it in protected key escrow. Keep it out of the database, database backups, source control, and container images.
+
+    ```bash
+    openssl rand -base64 32
+    ```
+
+    ```properties
+    KOONJ_STORAGE_KEY_PROVIDER=local
+    KOONJ_STORAGE_LOCAL_ACTIVE_KEY=v1
+    KOONJ_STORAGE_LOCAL_KEYS=v1:<generated-base64-key>
+    ```
+
+    Restrict Docker and process inspection to trusted operators, and avoid printing the resolved Compose configuration.
+  </Tab>
+</Tabs>
+
+Koonj saves an AES-256-GCM envelope with a fresh data key per write, wrapped by KMS or the active local key. Use dedicated credentials scoped to the target bucket and the operations you need. Replace credentials in **Storage** or with the write-only `PUT /api/v1/connections/{id}/credentials` endpoint. The endpoint tests the new credentials before saving, and you can use it while transfers are running.
+
+## Rotate and recover
+
+<AccordionGroup>
+  <Accordion title="Rotate access keys">
+    Issue a replacement with overlapping validity. Enter the new keys without changing other connection settings and save. Koonj verifies them and atomically replaces the envelope. Workers reload it after the credential cache expires, including during multipart transfers. Wait for that, confirm representative jobs on each worker pool, then revoke the old key. For Secrets Manager, publish a new current version of the same secret.
+  </Accordion>
+  <Accordion title="Rotate the wrapping key">
+    Add the new key to every replica before you switch the active writer. Keep the previous local key in the keyring, or the previous KMS ARN in `KOONJ_STORAGE_KMS_PREVIOUS_KEY_ARNS`. Re-enter credentials on each connection to create envelopes under the new key. Keep old keys for as long as you retain backups, and test a restore before you retire them.
+  </Accordion>
+  <Accordion title="Recover from a backup">
+    Restore PostgreSQL into an isolated deployment with the original wrapping keys and key IDs. Restore KMS permissions or the escrowed keyring separately. Test encrypted connections and restore representative data before resuming jobs.
+  </Accordion>
+  <Accordion title="Handle a missing key or KMS outage">
+    Affected connections fail once cached credentials expire. Restore key access, or enter replacement credentials under a new key. Catalog browsing and connections using other methods keep working.
+  </Accordion>
+</AccordionGroup>
+
+## Harden shared deployments
+
+- Terminate TLS at the proxy, and keep request bodies, signing headers, and key settings out of proxy logs, diagnostics, and telemetry.
+- Restrict worker egress to approved object storage destinations and use a trusted DNS resolver.
+- Run workers with roles separate from other services, and match worker mount permissions to project boundaries.
+- Let administrators provision only the targets their projects need.

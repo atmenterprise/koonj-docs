@@ -1,0 +1,131 @@
+---
+title: "Transfers and workers"
+description: "Learn how Koonj admits, dispatches, executes, and recovers archive, recall, and scan jobs."
+icon: "arrows-left-right"
+---
+
+Koonj uses PostgreSQL for job state, path reservations, and pending dispatch. RabbitMQ carries job IDs and dispatch generations to transfer workers that you can scale independently. Workers load the saved job plan and run the transfer, checksum, catalog, and audit logic.
+
+## Execution modes
+
+| Mode | Setting | When to use |
+| --- | --- | --- |
+| Distributed | `KOONJ_TRANSFER_RABBIT_ENABLED=true` | The Docker deployment. `koonj-server` relays jobs and a separate `koonj-transfer-worker` executes them. |
+| Embedded | `KOONJ_TRANSFER_RABBIT_ENABLED=false` | A single process with no broker. Job concurrency defaults to 1 and can be raised with `KOONJ_TRANSFER_EMBEDDED_JOBS`. |
+
+Run every process connected to a database in the same mode. Drain the transfer workers and resolve stalled attempts before you change modes.
+
+In a distributed deployment, set `KOONJ_TRANSFER_WORKER_ENABLED=false` on API replicas and `KOONJ_TRANSFER_RELAY_ENABLED=false` on workers. Leave the relay enabled on at least one API instance.
+
+## What users see
+
+- Archive and recall can run at the same time on disjoint paths, even within one project or connection, as long as the job fits worker and storage capacity limits.
+- A queued or running job reserves its selected paths on both storage endpoints. A folder reserves everything under it. An overlapping submission returns HTTP `409` without exposing the other job.
+- Catalog scans reserve their scanned tree against transfers. Different connections can be scanned independently.
+- Pause and stop let active files finish. Paused and stopped jobs release their reservations once writes finish. Resume and retry reacquire the paths and can return `409` if another job took them meanwhile.
+- Interactive recall of a cold S3 object returns the provider's estimate. The job keeps its paths and polls again through RabbitMQ without occupying a worker slot. Bulk recall records a per-file result for the cold object, and you can retry later.
+
+## Storage identity
+
+Reservations are scoped to physical storage, not to connections:
+
+- S3 storage is identified by endpoint and bucket.
+- Mounted storage is identified by its resolved root and relative path within the configured mounted domain (`KOONJ_TRANSFER_MOUNTED_DOMAIN`, default `default`). Nested roots in the same domain can overlap.
+- Mounted path comparison is case-insensitive by default. Set `KOONJ_TRANSFER_CASE_INSENSITIVE_MOUNTS=false` only if every mount in the domain is case-sensitive.
+
+Use `KOONJ_TRANSFER_STORAGE_ALIASES` to declare alternate paths to the same data, such as bind mounts or a second hostname for an S3 gateway:
+
+```properties
+KOONJ_TRANSFER_STORAGE_ALIASES="mount:/srv/media-alias=mount:/mnt/media;s3:s3-alias.internal:443/archive=s3:s3.internal:443/archive"
+```
+
+## Worker pools
+
+Route mounted paths to dedicated worker pools when different workers can see different mounts:
+
+```properties
+KOONJ_TRANSFER_MOUNT_POOLS="/mnt/media=media;/mnt/projects=projects"
+```
+
+The longest matching prefix wins. Run a worker with `KOONJ_TRANSFER_WORKER_POOL=media` for the first route and `KOONJ_TRANSFER_WORKER_POOL=projects` for the second. Unmatched routes and S3-only scans use the `default` pool. Register only paths a pool's workers can reach.
+
+## Capacity limits
+
+| Setting | Default | Scope |
+| --- | --- | --- |
+| `KOONJ_TRANSFER_BACKGROUND_WORKERS` | `2` | Concurrent bulk jobs per worker instance |
+| `KOONJ_TRANSFER_INTERACTIVE_WORKERS` | `1` | Concurrent FUSE recalls per worker instance |
+| `KOONJ_TRANSFER_TENANT_JOBS` | `2` | Active bulk jobs per project across all workers |
+| `KOONJ_TRANSFER_TENANT_INTERACTIVE_JOBS` | `1` | Active FUSE recalls per project across all workers |
+| `KOONJ_TRANSFER_BACKEND_JOBS` | `8` | Active jobs per bucket or mounted domain across all workers. One slot is reserved for interactive work. |
+| `KOONJ_TRANSFER_MAX_PARALLEL_FILES` | `24` | Concurrent files per job |
+| `KOONJ_TRANSFER_IN_FLIGHT_MIB` | `512` | In-flight bytes per job |
+| `KOONJ_S3_MAX_CONNECTIONS` | `64` | Pooled S3 connections per storage connection on each instance |
+| `KOONJ_S3_CONNECTION_ACQUIRE_TIMEOUT` | `10m` | How long a queued multipart part waits for a pooled connection |
+
+Configure identical cluster-wide limits on all workers. The relay batches dispatch across projects. A job that can't get capacity is briefly rescheduled so other projects can proceed.
+
+### Large files
+
+Files over 16 MiB upload in 8 MiB parts, and every part is queued at once. A 1 GiB file queues about 128 parts behind the S3 connection pool. Multipart uploads support objects up to 625 GiB, subject to provider limits.
+
+If large archives fail with `Could not communicate with the S3 endpoint`, look for the `StorageSdkErrors` warning in the server log. If it reports `Acquire operation took longer than ...`, increase `KOONJ_S3_CONNECTION_ACQUIRE_TIMEOUT`. For slow self-hosted endpoints, such as LocalStack or a small MinIO, lowering `KOONJ_S3_MAX_CONNECTIONS` can also help.
+
+## Delivery guarantees
+
+- A queued job is stored with its reservation before the API returns.
+- The relay resumes publication after an unconfirmed publish.
+- A worker keeps its delivery unacknowledged while it runs the job. With prefetch set to one, RabbitMQ can deliver other jobs to free consumers.
+- Repeated deliveries with the same generation can't start another attempt.
+- Set the broker's delivery acknowledgement timeout above your longest expected job to avoid channel closure and redelivery.
+
+## Monitor the queue
+
+Watch these metrics and the pool's RabbitMQ queues:
+
+- `koonj.transfer.jobs.pending`
+- `koonj.transfer.jobs.oldest.pending.seconds` (excludes interactive recalls already waiting on cold storage)
+- `koonj.transfer.attempts.stalled`
+
+If job age rises while worker slots are free, check queue routing and endpoint limits.
+
+## Recover a stalled job
+
+A stale heartbeat keeps the reservation, because a disconnected worker might still be writing. Koonj doesn't take over a job automatically because the mounted filesystem and S3 connectors can't fence a former attempt.
+
+<Steps>
+  <Step title="Confirm the worker is gone">
+    Find the job's `worker_instance`, `worker_attempt`, and `worker_heartbeat` in `transfer_jobs`. Confirm that the process has exited or that its storage access is revoked.
+  </Step>
+  <Step title="Reconcile storage">
+    Review job events, file movement records, staged S3 objects, destination content, and mounted links. Fix the catalog and storage if a copy, link replacement, or deletion was interrupted.
+  </Step>
+  <Step title="Release the reservation">
+    Run the following in `psql` as a database operator, with the job and attempt IDs from your review. The attempt and heartbeat conditions stop it from reclaiming a different or recently live attempt.
+
+    ```sql
+    -- psql variables job_id and attempt_id are the UUIDs reviewed above.
+    WITH stopped AS (
+        UPDATE transfer_jobs
+        SET status = 'FAILED', completed_at = current_timestamp,
+            details = 'Stalled worker stopped and storage reviewed by an operator.',
+            worker_attempt = NULL, worker_instance = NULL, worker_heartbeat = NULL,
+            dispatch_after = NULL, active_paths = NULL
+        WHERE id = :'job_id'::uuid AND worker_attempt = :'attempt_id'::uuid
+          AND worker_heartbeat < current_timestamp - interval '90 seconds'
+        RETURNING id, details
+    ), released AS (
+        DELETE FROM transfer_reservations WHERE job_id IN (SELECT id FROM stopped)
+    )
+    INSERT INTO job_events (job_id, recorded_at, level, message)
+    SELECT id, current_timestamp, 'ERROR', details FROM stopped;
+    ```
+  </Step>
+  <Step title="Retry">
+    Retry the job from **Activity log** after checking the failed job.
+  </Step>
+</Steps>
+
+After a full broker data loss, rearm only unclaimed pending jobs by setting their `dispatch_after` to the current timestamp once replacement queues exist.
+
+For maintenance, let active jobs finish before you remove workers. A worker terminated mid-transfer can require the recovery procedure above.

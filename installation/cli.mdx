@@ -1,0 +1,107 @@
+---
+title: "Install with the koonj CLI"
+sidebarTitle: "Install with the CLI"
+description: "Install and start the complete Koonj stack on a laptop or single server with one command."
+icon: "terminal"
+---
+
+The koonj CLI downloads a verified Koonj release, asks a few questions, generates every password, and starts the stack with Docker Compose. You don't edit any Compose files or `.env` by hand.
+
+<Note>
+The CLI installs Koonj on a laptop or single server over plain HTTP. TLS and public hostnames are out of scope. To run Koonj behind your own TLS proxy, set [`publicUrls`](/cli/configuration#reverse-proxy-urls).
+</Note>
+
+## Install the CLI
+
+<Tabs>
+  <Tab title="macOS and Linux">
+    ```bash
+    curl -fsSL https://github.com/atmenterprise/koonj-cli/releases/latest/download/install.sh | sh
+    ```
+    The binary is installed to `~/.local/bin/koonj`.
+  </Tab>
+  <Tab title="Windows">
+    ```powershell
+    irm https://github.com/atmenterprise/koonj-cli/releases/latest/download/install.ps1 | iex
+    ```
+    The binary is installed to `%LOCALAPPDATA%\Programs\koonj\koonj.exe` and added to your user `PATH`.
+  </Tab>
+  <Tab title="npm">
+    Requires Node.js 22 or later.
+    ```bash
+    npm install -g @appsthatmatter/koonj
+    ```
+    To run it without installing, use `npx @appsthatmatter/koonj install`.
+  </Tab>
+</Tabs>
+
+The scripts download the standalone binary for your platform, so you don't need Node.js. They check it against the release's `SHA256SUMS.txt` before installing. See [Install options](/cli/overview#install-options) to pin a version or change the install directory.
+
+## Install Koonj
+
+<Steps>
+  <Step title="Check your machine">
+    ```bash
+    koonj doctor
+    ```
+    Doctor checks the Docker and Compose versions, Docker memory, disk space, free ports, and the data folder. On Windows it checks for Linux containers mode, and on Linux it checks FUSE support. Fix any failed check before you continue.
+  </Step>
+  <Step title="Run the installer">
+    ```bash
+    koonj install
+    ```
+    The wizard asks for:
+
+    | Question | Default |
+    | --- | --- |
+    | Hostname or IP address people use to reach Koonj | `localhost` |
+    | Port for the console | `80`, or a free alternative |
+    | Folder Koonj can catalog files from | `~/.koonj/data` |
+    | Include OpenObserve for logs, metrics, and dashboards | No |
+    | Set up SMTP email notifications | No |
+    | Enable the FUSE gateway and share it over SMB (Linux only) | No |
+
+    Use `localhost` for a laptop install so every port stays on this machine. With a hostname or IP address, other machines on the network can reach the console and Keycloak. PostgreSQL is always bound to this machine only.
+  </Step>
+  <Step title="Save the credentials">
+    The installer replaces the published default passwords for the seeded accounts and shows the new ones once. It also saves them to `~/.koonj/initial-credentials.txt`, readable only by you. Move them to a password manager, then delete the file.
+  </Step>
+  <Step title="Open the console">
+    ```bash
+    koonj open
+    ```
+  </Step>
+</Steps>
+
+## What gets installed
+
+| Service | Where |
+| --- | --- |
+| Koonj console and API | `http://localhost`, or the host and port you chose |
+| Keycloak | `http://localhost:8180/admin`, user `admin` |
+| `koonj-server`, transfer and notification workers, PostgreSQL, RabbitMQ | Internal |
+| OpenObserve (optional) | `http://localhost:5080/web` |
+
+The realm includes three accounts: `admin@appsthatmatter.uk`, `operator@appsthatmatter.uk`, and `viewer@appsthatmatter.uk`, with the `KOONJ_ADMIN`, `KOONJ_OPERATOR`, and `KOONJ_VIEWER` roles. To see the Keycloak admin password, run:
+
+```bash
+koonj config get KEYCLOAK_ADMIN_PASSWORD --reveal
+```
+
+The data folder is mounted into Koonj at `/mnt/koonj`. Register that path as a mounted storage connection to catalog it.
+
+## Install without questions
+
+Pass flags, or a JSON file with `--config`. Flags take precedence over the file.
+
+```bash
+koonj install --yes --host koonj.lan --ui-port 8080 --data-dir /srv/koonj/data
+```
+
+See [CLI configuration](/cli/configuration#install-without-questions) for the file format.
+
+## Next steps
+
+- [Archive your first file](/quickstart#register-storage)
+- [Manage the installation](/cli/commands)
+- [Mount the catalog on your computer](/cli/mount)

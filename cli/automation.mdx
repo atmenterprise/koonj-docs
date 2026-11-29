@@ -1,0 +1,69 @@
+---
+title: "Automation and CI"
+description: "Run the koonj CLI non-interactively in scripts and CI pipelines."
+icon: "robot"
+---
+
+## Non-interactive mode
+
+When `CI` is set, or standard output isn't a terminal, the CLI never prompts and prints progress as one line per step.
+
+- `install` uses its flags and `--config` file.
+- Commands that ask for confirmation (`upgrade`, `restore`, `uninstall`) need `--yes`.
+- One-time credentials are never printed in CI. They're always saved to `~/.koonj/initial-credentials.txt`.
+
+## Machine-readable output
+
+Use `--json` with `doctor`, `status`, and `config get`:
+
+```bash
+koonj doctor --json
+koonj status --json | jq -r .overall      # running | starting | degraded | stopped
+koonj config get --json
+```
+
+## Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| `0` | Success |
+| `1` | Failure |
+| `2` | Unknown command |
+| `3` | Koonj isn't fully running (`status`) |
+
+## Example: provision a test environment
+
+```bash
+#!/usr/bin/env sh
+set -eu
+
+export KOONJ_HOME="$PWD/.koonj-ci"
+export KOONJ_PROJECT_NAME=koonj-ci
+
+koonj doctor
+koonj install --yes --config koonj.json --release 0.1.0
+koonj status --json | jq -e '.overall == "running"'
+
+# ... run your tests against the console URL from `koonj status --json` ...
+
+koonj uninstall --purge --yes
+```
+
+<Warning>
+Always set a separate `KOONJ_HOME` and `KOONJ_PROJECT_NAME` for test installs. The default Compose project name `koonj` can attach to the volumes of a real install on the same machine.
+</Warning>
+
+## Use a release mirror
+
+Set `KOONJ_RELEASES_URL` to download releases only from your own source, for example in an environment without GitHub access:
+
+```bash
+export KOONJ_RELEASES_URL=https://mirror.example.com/koonj
+export KOONJ_RELEASES_URL=oci://registry.example.com/koonj/koonj-cli
+```
+
+You can also point at a specific manifest with `koonj install --manifest <url|path>`.
+
+## Colors
+
+Turn colors off with `NO_COLOR=1` or `--no-color`. Force them on with `FORCE_COLOR=1`.

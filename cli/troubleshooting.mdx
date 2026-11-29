@@ -1,0 +1,70 @@
+---
+title: "CLI troubleshooting"
+sidebarTitle: "Troubleshooting"
+description: "Fix common koonj CLI problems with Docker, ports, downloads, and services that fail to start."
+icon: "stethoscope"
+---
+
+Start with:
+
+```bash
+koonj doctor
+koonj status
+```
+
+## Messages the CLI explains
+
+The CLI recognizes common Docker failures and tells you what to do:
+
+| Problem | What to do |
+| --- | --- |
+| Docker isn't running, or your user can't use it | Start Docker, or add your user to the `docker` group on Linux. |
+| A port is already in use | Change the setting the CLI names, for example `koonj config set ports.keycloak 8181`. |
+| Docker Hub pull rate limit | Sign in with `docker login`, or wait. |
+| An image or release isn't published | Check the version, or choose another with `--release`. |
+| No network, a full disk, or a data folder Docker Desktop can't access | Follow the setting or command the CLI suggests. |
+| Koonj data from another install exists | `install` stops before changing anything. Keep that data, install alongside it with `KOONJ_PROJECT_NAME=koonj2`, or remove it. |
+| A release is newer than this CLI supports | Update the CLI by running the install script again. |
+
+## A service fails its health check
+
+The CLI shows the error lines from the service's log and explains common causes:
+
+- **Passwords don't match an existing database volume.** This happens when `.env` was replaced but the volumes remain. Restore the original `.env`, or remove the volumes with `koonj uninstall --purge` if you don't need the data.
+- **Out of memory.** Give Docker at least 4 GB, or 6 GB or more.
+- **A dependency is down.** Check PostgreSQL, Keycloak, and RabbitMQ first.
+
+For the full log, run:
+
+```bash
+koonj logs -f <service>
+```
+
+## Platform notes
+
+<AccordionGroup>
+  <Accordion title="Windows">
+    - Use Docker Desktop with the WSL 2 backend and **Linux containers**. `koonj doctor` fails if it's set to Windows containers.
+    - Paths such as `C:\Users\me\.koonj\data` are passed to Docker in the form Docker Desktop expects.
+    - The FUSE and SMB containers are Linux-only. Use `koonj mount` instead.
+  </Accordion>
+  <Accordion title="macOS">
+    - If the data folder is outside your home directory, add it under **Docker Desktop → Settings → Resources → File sharing**.
+    - A binary downloaded with a browser is quarantined. Run `xattr -d com.apple.quarantine koonj`.
+  </Accordion>
+  <Accordion title="Linux">
+    - Your user needs access to the Docker socket, usually through the `docker` group.
+    - Alpine and other musl-based distributions need the npm package.
+    - The FUSE gateway needs `/dev/fuse`. `koonj doctor` checks it when the gateway is enabled.
+  </Accordion>
+</AccordionGroup>
+
+## Debug unexpected errors
+
+To print stack traces for unexpected errors:
+
+```bash
+KOONJ_DEBUG=1 koonj <command>
+```
+
+Report CLI bugs on the [koonj-cli issue tracker](https://github.com/atmenterprise/koonj-cli/issues). Include the output of `koonj doctor --json` and the CLI version from `koonj --version`. Secrets are already redacted in CLI output, but check before you share.

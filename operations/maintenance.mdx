@@ -1,0 +1,117 @@
+---
+title: "Day-to-day operations"
+description: "Start and stop Koonj, check health, read logs, and back up and restore a deployment."
+keywords: ["operations", "backup", "restore", "logs", "health"]
+icon: "wrench"
+---
+
+The commands below use the koonj CLI and plain Docker Compose side by side. Run Compose commands from the deployment directory: `~/.koonj/deployment` for a CLI install, or the extracted `docker/` directory.
+
+## Start, stop, and restart
+
+<CodeGroup>
+```bash koonj CLI
+koonj start      # waits until every service is healthy
+koonj stop
+koonj restart
+```
+```bash Docker Compose
+docker compose up -d --wait
+docker compose down          # keeps named volumes
+docker compose restart koonj-server
+```
+</CodeGroup>
+
+With Compose, include the same `-f` files and `--profile` flags you started with, such as `-f docker-compose.otel.yml` or `--profile smb`.
+
+## Check health
+
+<CodeGroup>
+```bash koonj CLI
+koonj status
+koonj status --json | jq -r .overall   # running | starting | degraded | stopped
+```
+```bash Docker Compose
+docker compose ps
+curl -fsS http://localhost/actuator/health
+docker inspect --format='{{json .State.Health}}' <container>
+```
+</CodeGroup>
+
+`koonj status` exits with code `3` when Koonj isn't fully running, which makes it suitable for monitoring scripts.
+
+## Read logs
+
+<CodeGroup>
+```bash koonj CLI
+koonj logs -f koonj-server
+koonj logs --tail 200 koonj-transfer-worker koonj-notification-worker
+```
+```bash Docker Compose
+docker compose logs -f koonj-server
+docker compose logs --tail 200 koonj-transfer-worker koonj-notification-worker
+```
+</CodeGroup>
+
+| Service | Look here for |
+| --- | --- |
+| `koonj-server` | API errors, sign-in and token problems, job admission, `StorageSdkErrors` warnings |
+| `koonj-transfer-worker` | Scan, archive, and recall execution, per-file errors |
+| `koonj-notification-worker` | Email and webhook delivery |
+| `koonj-fuse` | Gateway recalls and cold-storage restore estimates |
+| `keycloak` | Sign-in, realm import, identity provider errors |
+
+See [Logging and observability](/configuration/observability) to change log levels or send logs to OpenObserve.
+
+## Back up
+
+A complete backup includes:
+
+- The Koonj PostgreSQL database (catalog, jobs, encrypted credentials, notification settings).
+- The Keycloak database (users, roles, clients).
+- The deployment configuration, including `.env`.
+- The storage wrapping keys, stored separately from the database backup.
+
+<Tabs>
+  <Tab title="koonj CLI">
+    ```bash
+    koonj backup
+    ```
+    This writes `~/.koonj/backups/koonj-backup-<time>.tar.gz` with `pg_dump` archives of both databases, `.env`, and `koonj.json`. The archive contains secrets and is readable only by you.
+  </Tab>
+  <Tab title="Docker Compose">
+    ```bash
+    docker compose exec -T postgres pg_dump --username koonj --format custom --dbname koonj > koonj.dump
+    docker compose exec -T postgres pg_dump --username koonj --format custom --dbname keycloak > keycloak.dump
+    cp .env env.backup
+    ```
+    Use your `KOONJ_DB_USERNAME` and `KOONJ_DB_NAME` if you changed them. Store the backup files with the same protection as `.env`.
+  </Tab>
+</Tabs>
+
+Back up before every upgrade, and test restores in an isolated environment.
+
+## Restore
+
+<Tabs>
+  <Tab title="koonj CLI">
+    ```bash
+    koonj restore                # choose a backup
+    koonj restore <file>
+    ```
+    The CLI stops the services that use the database, restores both databases, and starts Koonj again.
+  </Tab>
+  <Tab title="Docker Compose">
+    Stop every service except PostgreSQL, restore both dumps with `pg_restore`, then start the stack. Restore into an environment that has the original wrapping keys and key IDs, or encrypted connections can't be decrypted.
+  </Tab>
+</Tabs>
+
+## Drain before maintenance
+
+Before stopping workers or the database:
+
+1. Stop accepting new jobs.
+2. Let running jobs finish, or pause them from **Activity log**.
+3. Stop the transfer and notification workers, then the API.
+
+A worker terminated mid-transfer can leave a reservation that needs [manual recovery](/architecture/transfers#recover-a-stalled-job).

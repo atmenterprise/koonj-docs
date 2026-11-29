@@ -1,0 +1,149 @@
+---
+title: "Connect object storage"
+description: "Step-by-step examples for connecting LocalStack, MinIO, and Amazon S3 to Koonj."
+keywords: ["LocalStack", "MinIO", "Amazon S3", "storage connection", "how-to"]
+icon: "bucket"
+---
+
+These examples add an S3-compatible archive target to a project. You need `STORAGE_MANAGE`, which administrators have by default.
+
+## LocalStack for testing
+
+Use LocalStack to try Koonj without a cloud account.
+
+<Steps>
+  <Step title="Start LocalStack">
+    From a Koonj source checkout, run:
+
+    ```bash
+    docker compose -f deploy/localstack-s3/docker-compose.localstack.yml up -d --wait
+    ```
+
+    It creates the bucket `koonj-local-archive` in `eu-west-2` and listens on port `4566`. Set `KOONJ_LOCAL_BUCKET` and `KOONJ_LOCAL_REGION` to change them.
+  </Step>
+  <Step title="Configure a wrapping key">
+    Koonj needs a wrapping key to store the LocalStack access keys.
+
+    <CodeGroup>
+    ```bash koonj CLI
+    koonj config set KOONJ_STORAGE_LOCAL_ACTIVE_KEY v1 --no-apply
+    koonj config set KOONJ_STORAGE_LOCAL_KEYS "v1:$(openssl rand -base64 32)" --no-apply
+    koonj config set KOONJ_STORAGE_KEY_PROVIDER local
+    ```
+    ```properties Docker Compose .env
+    KOONJ_STORAGE_KEY_PROVIDER=local
+    KOONJ_STORAGE_LOCAL_ACTIVE_KEY=v1
+    KOONJ_STORAGE_LOCAL_KEYS=v1:<output of openssl rand -base64 32>
+    ```
+    </CodeGroup>
+  </Step>
+  <Step title="Add the connection">
+    In **Management → Storage connections → Add connection**, enter:
+
+    | Field | Value |
+    | --- | --- |
+    | Provider | **Custom S3** |
+    | Endpoint URL | `http://host.docker.internal:4566` on Docker Desktop, or LocalStack's service name on a shared Docker network |
+    | Bucket | `koonj-local-archive` |
+    | Region | `eu-west-2` |
+    | Path-style access | On |
+    | Authentication | **Encrypted access keys** |
+    | Access key ID and secret | `test` and `test` |
+
+    Click **Test Connection**, then **Save connection**.
+  </Step>
+</Steps>
+
+<Note>
+LocalStack uses HTTP, which requires `KOONJ_STORAGE_ALLOW_INSECURE_ENDPOINTS=true` on `koonj-server` and `koonj-transfer-worker`. The packaged Compose file sets it. Use HTTP endpoints only in isolated development environments.
+</Note>
+
+To check the bucket region:
+
+```bash
+docker exec localstack-localstack-1 awslocal s3api get-bucket-location \
+  --bucket koonj-local-archive --query LocationConstraint --output text
+```
+
+## MinIO
+
+Add a connection with provider **MinIO**, the MinIO HTTPS endpoint, the bucket, and a region. Turn on **Path-style access**. Use **Encrypted access keys** with a dedicated MinIO user scoped to the bucket, or an [AWS Secrets Manager reference](/configuration/storage-authentication#use-aws-secrets-manager).
+
+## Amazon S3 in production
+
+On an EC2 or ECS deployment, give the API and transfer workers an IAM role, then add an **AWS S3** connection with **AWS workload identity**, the bucket, and its region. Leave the endpoint empty and turn off **Path-style access**. See [Use AWS workload identity](/configuration/storage-authentication#use-aws-workload-identity).
+
+To connect a bucket in someone else's AWS account, use [Assume AWS IAM role](/configuration/storage-authentication#connect-a-customer-aws-bucket).
+
+## Amazon S3 from a local stack
+
+To test against real S3 from a laptop, pass a temporary AWS CLI session to the API and transfer worker.
+
+<Steps>
+  <Step title="Configure an AWS profile">
+    With IAM Identity Center, configure a profile once:
+    ```bash
+    aws configure sso --profile koonj-dev
+    ```
+    The profile needs access to the test bucket.
+  </Step>
+  <Step title="Add a credentials overlay">
+    In the deployment directory, set `KOONJ_AWS_ALLOW_DEFAULT_CHAIN=true` in `.env` and create `docker-compose.aws-dev.yml`:
+
+    ```yaml docker-compose.aws-dev.yml
+    services:
+      koonj-server:
+        environment: &aws-session
+          AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:?Export an AWS session first}
+          AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:?Export an AWS session first}
+          AWS_SESSION_TOKEN: ${AWS_SESSION_TOKEN:?Export an AWS session first}
+      koonj-transfer-worker:
+        environment: *aws-session
+    ```
+  </Step>
+  <Step title="Start with a session">
+    This subshell passes the session to Compose without writing it to a file or leaving it exported. It requires `jq`.
+
+    ```bash
+    (
+      set -eu
+      aws sso login --profile koonj-dev
+      koonj_aws_session=$(aws configure export-credentials --profile koonj-dev --format process)
+      AWS_ACCESS_KEY_ID=$(printf '%s' "$koonj_aws_session" | jq -er '.AccessKeyId')
+      AWS_SECRET_ACCESS_KEY=$(printf '%s' "$koonj_aws_session" | jq -er '.SecretAccessKey')
+      AWS_SESSION_TOKEN=$(printf '%s' "$koonj_aws_session" | jq -er '.SessionToken')
+      export AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN
+      unset koonj_aws_session
+      docker compose -f docker-compose.yml -f docker-compose.aws-dev.yml \
+        up -d koonj-server koonj-transfer-worker
+    )
+    ```
+
+    Keep any other overlays you use in the command. Repeat when the session expires.
+  </Step>
+  <Step title="Add the connection">
+    Add an **AWS S3** connection with **AWS workload identity**, the real bucket and region, no endpoint, and path-style access off.
+  </Step>
+</Steps>
+
+## Register connections through the API
+
+```bash
+curl -fsS "$KOONJ_URL/api/v1/connections" \
+  -H "Authorization: Bearer $KOONJ_ACCESS_TOKEN" \
+  -H "X-Koonj-Project: $PROJECT_ID" \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "name": "Archive",
+    "providerType": "CUSTOM_S3",
+    "role": "BOTH",
+    "basePathOrBucket": "koonj-local-archive",
+    "endpointUrl": "http://host.docker.internal:4566",
+    "region": "eu-west-2",
+    "authMode": "ENCRYPTED_CREDENTIALS",
+    "credentials": { "accessKeyId": "test", "secretAccessKey": "test" },
+    "pathStyleAccessEnabled": true
+  }'
+```
+
+See the [endpoint reference](/api/endpoints#connections-and-catalog) for all fields.

@@ -1,0 +1,102 @@
+---
+title: "Identity and sign-in"
+description: "Configure Keycloak URLs, redirect URIs, roles, registration, external identity providers, and API authentication."
+keywords: ["Keycloak", "OIDC", "SAML", "LDAP", "Google", "GitHub", "roles"]
+icon: "id-card"
+---
+
+Koonj uses Keycloak for sign-in. The deployment imports the `koonj` realm from `keycloak/koonj-realm.json` on Keycloak's first start, together with the Koonj login theme.
+
+## Set the URLs
+
+<Steps>
+  <Step title="Set the Keycloak URL">
+    Set `KOONJ_KEYCLOAK_EXTERNAL_URL` to the browser-facing Keycloak base URL, without the realm path or a trailing slash, for example `https://auth.example.com`. When `koonj-ui` starts, it writes this URL into the console's `config.js`. The container fails to start if the value isn't a valid `http` or `https` URL. The API uses `<KOONJ_KEYCLOAK_EXTERNAL_URL>/realms/koonj` as the expected token issuer.
+  </Step>
+  <Step title="Set the console URL">
+    Set `KOONJ_PUBLIC_UI_URL` to the console URL without a trailing slash, for example `https://koonj.example.com`. On the first realm import, Keycloak substitutes it into the `koonj-ui` client's `redirectUris` and `post.logout.redirect.uris` as `<url>/*`. The allowed web origins follow from the redirects. If the variable is empty, Compose uses `http://localhost`.
+  </Step>
+  <Step title="Allow the browser origin">
+    Set `KOONJ_CORS_ALLOWED_ORIGINS` to the console origin. It accepts a comma-separated list of explicit origins.
+  </Step>
+  <Step title="Expose Keycloak to browsers">
+    Serve the console and Keycloak over HTTPS. Make Keycloak reachable through your reverse proxy, or set `KOONJ_KEYCLOAK_BIND` to the right host interface.
+  </Step>
+</Steps>
+
+<Warning>
+Keycloak skips the import when the realm already exists. Changing `KOONJ_PUBLIC_UI_URL` later doesn't update an installed realm. Update **Valid redirect URIs** and **Valid post logout redirect URIs** on the `koonj-ui` client in the Keycloak Admin Console instead. The koonj CLI does this for you when you change `host`, `ports.ui`, or `publicUrls.ui`.
+</Warning>
+
+## Realm contents
+
+| Item | Details |
+| --- | --- |
+| `koonj-ui` client | Public client with Standard Flow and S256 PKCE. Sends the `koonj-server` audience. |
+| `koonj-server` client | Bearer-only audience for the API. |
+| `koonj-agent` client | Confidential client with a service account for the FUSE gateway. |
+| Realm roles | `KOONJ_ADMIN`, `KOONJ_OPERATOR`, `KOONJ_VIEWER` |
+| Default group | **Koonj Administrators**, which grants `KOONJ_ADMIN` to new registrations |
+| Seeded accounts | `admin@`, `operator@`, and `viewer@appsthatmatter.uk`, with development-only passwords |
+
+<Danger>
+The seeded accounts use published passwords. Replace them or change their passwords before you expose the service. The koonj CLI replaces them automatically during install.
+</Danger>
+
+## Assign roles
+
+Assign realm roles in Keycloak under **Users → Role mapping**. A user must sign out and back in to get a token with the new role. A self-registered account without a Koonj role sees **Workspace access pending** until an administrator assigns one.
+
+New registrations inherit `KOONJ_ADMIN` through the **Koonj Administrators** default group, and get their own private project. Project membership still controls which projects an account can open. To change this, edit **Realm settings → User registration → Default Groups**. Changing default groups affects later registrations only. To turn off self-registration, disable it in the realm's login settings.
+
+## Connect external identity providers
+
+In the `koonj` realm:
+
+- **OIDC or SAML:** under **Identity providers**, choose **OpenID Connect v1.0** or **SAML v2.0**. Register the callback URL Keycloak shows with the external provider.
+- **LDAP or Active Directory:** configure it under **User federation**.
+- **Email:** configure SMTP under **Realm settings → Email** to send password reset and verification links.
+
+## Enable Google and GitHub sign-in
+
+New realm imports include `google` and `github` identity providers that stay disabled until you configure them. For an existing realm, use **Add provider** to add the built-in **Google** and **GitHub** providers with the aliases `google` and `github`.
+
+<Steps>
+  <Step title="Create the OAuth applications">
+    Create a Google [web application OAuth client](https://developers.google.com/identity/protocols/oauth2/web-server) or a [GitHub OAuth App](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/creating-an-oauth-app). Register the **Redirect URI** Keycloak shows for the provider, for example `https://auth.example.com/realms/koonj/broker/google/endpoint`.
+  </Step>
+  <Step title="Configure the provider in Keycloak">
+    Enter the **Client ID** and **Client Secret**, enable the provider, and save. Use the default scopes for Google and `user:email` for GitHub, so Keycloak can read a private primary email. Leave **Trust email** off, keep the default **First Broker Login** flow, and keep **Hide on login page** off.
+  </Step>
+  <Step title="Test it">
+    Open Koonj in a private browser window and use **Continue with Google** or **Continue with GitHub**. If the shortcut opens the regular Keycloak form, check that the provider is enabled with the matching alias and that the browser flow includes the **Identity Provider Redirector**.
+  </Step>
+</Steps>
+
+The first social sign-in creates a Keycloak user. If the email already belongs to a realm user, Keycloak asks the person to verify ownership before linking the accounts.
+
+## Apply the login theme to an existing realm
+
+New realms use the Koonj login theme. For an existing realm, deploy the theme files, restart Keycloak, then select **Realm settings → Themes → Login theme → koonj** and save.
+
+## HTTP Basic for legacy scripts
+
+Bearer tokens are the default. Legacy scripts can opt in to HTTP Basic:
+
+| Setting | Default |
+| --- | --- |
+| `KOONJ_BASIC_AUTH_ENABLED` | `false` |
+| `KOONJ_BASIC_AUTH_USERNAME` | empty |
+| `KOONJ_BASIC_AUTH_PASSWORD` | empty |
+| `KOONJ_BASIC_AUTH_ROLE` | `KOONJ_VIEWER` |
+
+Before a write request with Basic credentials, call `GET /api/v1/csrf`. Keep the returned session cookie and send the returned `token` in the header named by `headerName`.
+
+## Token validation settings
+
+| Setting | Default | Purpose |
+| --- | --- | --- |
+| `KOONJ_AUTH_ISSUER_URI` | `http://localhost:8180/realms/koonj` | Expected issuer. Compose derives it from `KOONJ_KEYCLOAK_EXTERNAL_URL`. |
+| `KOONJ_AUTH_JWK_SET_URI` | `…/protocol/openid-connect/certs` | Signing keys. Compose uses the internal `http://keycloak:8080` address. |
+
+If sign-in loops or the API returns `401`, see [Troubleshooting](/operations/troubleshooting).

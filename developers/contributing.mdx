@@ -1,0 +1,88 @@
+---
+title: "Contribute to Koonj"
+sidebarTitle: "Contributing"
+description: "Set up a development environment, follow the coding and commit conventions, and submit a pull request."
+icon: "code-pull-request"
+---
+
+Contributions are welcome, whether you report a bug, propose a feature, improve the documentation, or submit code. Please be constructive, inclusive, and considerate in issues, pull requests, and discussions.
+
+## Repositories
+
+| Repository | Contents | Stack |
+| --- | --- | --- |
+| [atmenterprise/koonj](https://github.com/atmenterprise/koonj) | API, console, workers, FUSE gateway, deployment files | Java 21, Spring Boot 3.5, React 19, TypeScript, Maven |
+| [atmenterprise/koonj-cli](https://github.com/atmenterprise/koonj-cli) | The koonj CLI | TypeScript, React (Ink), Node.js 22+ |
+
+## Set up the platform
+
+You need JDK 21 or later, Maven 3.9 or later, Node.js 22.12 or later with npm, and Docker Engine 24 or later with Compose v2.
+
+```bash
+git clone https://github.com/<your-username>/koonj.git
+cd koonj
+```
+
+Then follow [Develop Koonj locally](/developers/local-development) to start PostgreSQL, LocalStack, and Keycloak, run the server, and run the console. To work on the CLI, see [Develop the koonj CLI](/developers/cli-development).
+
+## Workflow
+
+1. Create a branch from `main` with a descriptive name:
+   - `feat/<short-description>` for features
+   - `fix/<short-description>` for bug fixes
+   - `docs/<short-description>` for documentation
+2. Keep each pull request to a single concern. Avoid unrelated formatting or refactoring.
+3. Run the checks for the code you changed.
+4. Open a pull request with a [Conventional Commits](https://www.conventionalcommits.org/) title.
+
+## Coding conventions
+
+- **Backend:** follow standard Java naming, keep methods concise, and preserve existing Javadoc.
+- **Frontend:** keep TypeScript strict (`tsc --noEmit`) and follow the module layout in `koonj-ui/src/`. Reuse the design tokens in `app/styles.css` and the shared components, and fetch data through the `src/api` hooks.
+- **Project isolation:** scope every catalog, storage, transfer, notification, and MCP query to the current project. Never trust a client-supplied ID without a scope check.
+- **Authorization:** add permissions to `RolePermissions` and use `PermissionRules` expressions instead of hard-coded role checks. MCP tools and API keys must apply the same checks as REST endpoints.
+- **API contracts:** when you change an endpoint, update the controller and DTOs together with `koonj-ui/src/api/types.ts`, `mappers.ts`, the matching service and hooks, the contract tests, and `McpTools` where relevant.
+- **Settings:** when you add a setting, update `application.yml` with a safe default, `deploy/docker/.env.example`, `deploy/docker/docker-compose.yml` (including `koonj-transfer-worker` if it applies), the Compose overlays, the assembly descriptor, and the deployment guide. Keep real credentials out of tracked files.
+
+## Run the checks
+
+| Scope | Command | Directory |
+| --- | --- | --- |
+| Server and notification worker tests | `mvn -pl koonj-server,koonj-notification-worker -am test` | Repository root |
+| Console tests and type-checked build | `npm ci && npm test && npm run build` | `koonj-ui/` |
+| Deployment ZIP | `mvn -pl koonj-assembly -am clean package` | Repository root |
+| Compose configuration | `docker compose --env-file .env.example -f docker-compose.yml config -q` | `deploy/docker/` |
+
+The normal server tests use H2. The transfer integration test needs disposable PostgreSQL and RabbitMQ. The notification worker broker test runs when `KOONJ_TEST_RABBITMQ=true` and a broker is available.
+
+## Commit messages
+
+Koonj uses [Conventional Commits](https://www.conventionalcommits.org/) for pull request titles, which become the squash-merge commit message.
+
+```text
+<type>[optional scope]: <short description>
+```
+
+| Type | When to use | Version bump |
+| --- | --- | --- |
+| `feat` | A new feature | minor |
+| `fix` | A bug fix | patch |
+| `perf` | A performance improvement | patch |
+| `revert` | Reverts a previous commit | patch |
+| `docs` | Documentation only | none |
+| `style` | Formatting, whitespace | none |
+| `refactor` | Code change without behavior change | none |
+| `test` | Adding or updating tests | none |
+| `build` | Build system or dependencies | none |
+| `ci` | CI/CD configuration | none |
+| `chore` | Maintenance and tooling | none |
+
+Append `!` to the type, or add a `BREAKING CHANGE:` footer, for a major version bump.
+
+## Releases
+
+CI runs the server, worker, and console checks, builds and verifies the deployment ZIP, validates the Compose files, and builds all four Docker images. Releases run on bare `X.Y.Z` tags. The CD workflow builds the ZIP and the CLI bundle, publishes `manifest.json` and `SHA256SUMS.txt` to the GitHub release, and pushes multi-arch images to Docker Hub.
+
+## License
+
+By contributing, you agree that your contributions are licensed under GPL-2.0-only, the license of the project.

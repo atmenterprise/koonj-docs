@@ -1,0 +1,98 @@
+---
+title: "Develop the koonj CLI"
+sidebarTitle: "CLI development"
+description: "Build, test, and release the koonj CLI, and learn its architecture and conventions."
+icon: "terminal"
+---
+
+The koonj CLI is a TypeScript and React ([Ink](https://github.com/vadimdemedes/ink)) command-line tool. It downloads a Koonj release bundle, generates its `.env`, and drives `docker compose` to install, configure, upgrade, back up, and remove Koonj.
+
+## Set up
+
+You need Node.js 22 or later. CI tests on Node.js 22 and 24 on Ubuntu, macOS, and Windows.
+
+```bash
+git clone https://github.com/atmenterprise/koonj-cli.git
+cd koonj-cli
+npm install
+```
+
+| Command | Purpose |
+| --- | --- |
+| `npm run check` | Type-check, lint, and test. Run it before you finish. |
+| `npm run dev -- <command>` | Run from source with `tsx` |
+| `npm run build` | Compile to `dist/` |
+| `npm run build:binaries` | Build standalone Bun executables into `release/` (needs Bun) |
+| `npm run e2e` | Real install on Docker. Slow, about 5 minutes. |
+| `npx vitest run <file>` | Run one test file |
+| `npx vitest run -u` | Update snapshots, only for intended output changes |
+
+To reproduce a Linux CI failure on another platform:
+
+```bash
+tar --exclude=node_modules --exclude=dist --exclude=.git -cf - . | docker run --rm -i node:24 \
+  sh -c 'mkdir /w && cd /w && tar -xf - && npm ci && npm run check'
+```
+
+<Warning>
+Never use the default Compose project name `koonj` for manual tests; it can attach to a real install's volumes. Set `KOONJ_HOME=<scratch dir>` and `KOONJ_PROJECT_NAME=koonj-e2e`, and tear down with `uninstall --purge --yes`. `npm run e2e` does this for you.
+</Warning>
+
+## Source layout
+
+| Path | Contents |
+| --- | --- |
+| `src/main.ts`, `src/cli.tsx` | Entry point, argument parsing, and command routing |
+| `src/commands.ts` | Command list and summaries |
+| `src/commands/` | Ink screens for `install`, `doctor`, and stack commands |
+| `src/plain.ts` | Commands that hand the terminal to another program (`logs`, `config edit`, `mount`) or print JSON |
+| `src/ui/` | Shared Ink components and the install wizard |
+| `src/core/ops/` | Operations: install, upgrade, configure, lifecycle, backup, doctor, mount |
+| `src/core/config/` | Config schema, `.env` parsing and merging, secret generation, derived values |
+| `src/core/bundle/` | Release manifest, bundle download, and OCI registry access |
+| `src/core/docker/` | Docker detection and the `Compose` wrapper |
+| `src/core/diagnose.ts` | Translates Docker failures into user-facing errors |
+| `src/core/redact.ts` | Secret registration and redaction |
+| `scripts/` | Install scripts, binary build, E2E runner |
+
+## Architecture rules
+
+- **No UI in `src/core`.** Operations report progress by emitting `TaskEvent`s, and the Ink screens render them. Never import React or Ink in `src/core`.
+- **Inject outside effects.** Shell commands go through `Runners`, HTTP through a `FetchLike`, and operations take `Deps`. Tests pass fakes and don't need Docker or the network.
+- **Drive Compose, don't replace it.** Use the `Compose` class, never the Docker API. The deployment must work without the CLI.
+- **Derive values that must agree.** Add new `.env` values to `deriveEnv` in `src/core/config/derive.ts`. A scenario test checks that every derived key exists in the release's `.env.example`.
+- **Write actionable errors.** Throw `KoonjError(message, hint, { details })`: what happened, what to do, and supporting lines. Translate Docker failures in `src/core/diagnose.ts` with a test using real Docker output.
+
+## Handle secrets
+
+- Store secrets only in `deployment/.env`, written atomically with mode `0600`.
+- Register every secret with `registerSecret` or `registerEnvSecrets`, and pass any text that may contain one through `redact()`.
+- Show secrets only for `config get --reveal` and the one-time credentials screen in a live terminal.
+- Never regenerate PostgreSQL, Keycloak, or RabbitMQ passwords.
+
+## Conventions
+
+- ESM with NodeNext. Relative imports end in `.js`, even from `.ts` and `.tsx` files.
+- `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, and `verbatimModuleSyntax` are on. Spread optional props conditionally instead of passing `undefined`, and use `import type` for types.
+- Validate every external input with zod 4: config, state, manifests, and the OCI registry.
+- Write plain, active messages that tell users what to do next.
+
+## Upstream contract
+
+The CLI consumes the bundle and `manifest.json` that the Koonj release workflow publishes to GitHub Releases and to Docker Hub as an OCI artifact. `src/core/bundle/manifest.ts` and the OCI media types in `src/core/bundle/oci.ts` mirror that workflow, so change them together. The supported Koonj releases are declared in `package.json` under `koonj.supportedBundles`.
+
+## Test
+
+- Unit tests live in `test/core/**`. Use fakes for runners and fetch, and real error text and fixtures from `test/fixtures/`.
+- Snapshot tests strip ANSI codes. Keep paths platform-neutral, and build expected paths with `join` or `resolve`.
+- Give describe blocks that render Ink screens a `{ timeout: 30_000 }`.
+- `install.sh` must stay POSIX `sh`, ASCII-only, and LF, so it works under dash and macOS bash 3.2.
+
+## Release
+
+```bash
+npm version <x.y.z>
+git push --follow-tags
+```
+
+Tags are bare versions without a `v` prefix. `npm version` regenerates `src/build-info.ts`, which standalone binaries use for their version and supported range; never edit it by hand. The release workflow builds the binaries, publishes `SHA256SUMS.txt`, and publishes the npm package `@appsthatmatter/koonj` with provenance.

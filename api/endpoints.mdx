@@ -2,6 +2,7 @@
 title: "REST endpoint reference"
 description: "Find Koonj project, catalog, storage, transfer, and administration endpoints."
 keywords: ["endpoints", "catalog API", "transfer API", "notifications API"]
+icon: "list-tree"
 ---
 
 Prefix these paths with `/api/v1`. For authorization and examples, see the [API guide](/api/overview). For full request and response schemas, open `/swagger-ui/start` or `/v3/api-docs` on your Koonj server.
@@ -16,6 +17,7 @@ Prefix these paths with `/api/v1`. For authorization and examples, see the [API 
 | `GET /projects/{id}/members` | List users assigned to a project. |
 | `PUT /projects/{id}/members` | Assign an account using JSON with its `subject`. |
 | `DELETE /projects/{id}/members` | Remove an assignment using the `subject` query parameter. |
+| `GET /csrf` | Get a CSRF token for write requests that use HTTP Basic. |
 | `GET /permissions/me` | Read your effective permissions. |
 | `GET /admin/permissions`, `PUT /admin/permissions/{role}` | Read role grants or update configurable role grants with a `permissions` array. |
 
@@ -26,6 +28,8 @@ Prefix these paths with `/api/v1`. For authorization and examples, see the [API 
 | `GET /connections`, `POST /connections` | List registered connections or register a connection. Create returns `201`. |
 | `POST /connections/test`, `POST /connections/{id}/test` | Test submitted settings or an existing connection. A write-capable probe can create and remove a temporary entry. |
 | `PUT /connections/{id}`, `DELETE /connections/{id}` | Update settings or delete a connection with no blocking references or jobs. |
+| `PUT /connections/{id}/credentials` | Replace a connection's credentials. Write-only; Koonj tests the new credentials before saving. |
+| `GET /connections/aws-external-id` | Get the project's external ID for an AWS role. Requires `roleArn`. |
 | `GET /connections/{id}/status` | Check listing access using a read-only probe. |
 | `GET /connections/locations`, `GET /connections/usage` | Get storage locations and their statuses, or get cataloged usage. |
 | `GET /catalog/locations` | List the locations available for browsing and transfer selection. |
@@ -38,7 +42,7 @@ Prefix these paths with `/api/v1`. For authorization and examples, see the [API 
 | `GET /catalog/locations/{connectionId}/metadata`, `PUT /catalog/locations/{connectionId}/metadata` | Read metadata or save selected file and folder metadata. |
 | `GET /catalog/favorites`, `PUT /catalog/favorites` | Read or set favorites for the signed-in account. |
 
-Connection writes require `name`, `providerType`, `role`, and `basePathOrBucket`. Provider types are `LOCAL`, `NAS`, `SMB`, `AWS_S3`, `MINIO`, `RUSTFS`, `SCALITY`, and `CUSTOM_S3`. Roles are `SOURCE`, `TARGET`, and `BOTH`. Depending on the provider, you can also supply `endpointUrl`, `region`, `accessKeyOrUsername`, `secretKeyOrPassword`, `pathStyleAccessEnabled`, and `active`.
+Connection writes require `name`, `providerType`, `role`, and `basePathOrBucket`. Provider types are `LOCAL`, `NAS`, `SMB`, `AWS_S3`, `MINIO`, `RUSTFS`, `SCALITY`, and `CUSTOM_S3`. Roles are `SOURCE`, `TARGET`, and `BOTH`. Depending on the provider, you can also supply `endpointUrl`, `region`, `authMode`, `credentials` (`accessKeyId` and `secretAccessKey`), `secretRef`, `awsRoleArn`, `objectPrefix`, `pathStyleAccessEnabled`, and `active`. Unsupported fields are rejected. Authentication modes are `HOST_IDENTITY`, `AWS_DEFAULT_CHAIN`, `AWS_ASSUME_ROLE`, `ENCRYPTED_CREDENTIALS`, and `SECRET_REF`.
 
 ## Transfers and jobs
 

@@ -1,0 +1,93 @@
+---
+title: "Core concepts"
+description: "Learn the building blocks of Koonj: projects, storage connections, the catalog, jobs, and archive links."
+icon: "lightbulb"
+---
+
+This page defines the terms used throughout the documentation and the console.
+
+## Projects
+
+A **project** is an isolated workspace. Each project has its own storage connections, catalog, transfer jobs, integrations, and temperature policy. Every API request is scoped to one project through the `X-Koonj-Project` header.
+
+- Each human account gets a private **personal project**. Requests without a project header use it.
+- Administrators can create more projects and invite members by email.
+- The FUSE gateway uses **Default project** unless you configure another one.
+
+Use dedicated mount roots, buckets, or prefixes to keep storage separate across projects.
+
+## Roles and permissions
+
+Keycloak assigns one or more **realm roles** to each account. Koonj combines the grants from all of them and still enforces project membership.
+
+| Role | Default access |
+| --- | --- |
+| `KOONJ_ADMIN` | Full access, including projects, storage administration, job controls, and purge. Fixed. |
+| `KOONJ_OPERATOR` | Catalog, scan, archive in Copy mode, recall, Activity log and job controls, and Storage status. |
+| `KOONJ_VIEWER` | Home and read-only Catalog access. |
+
+Administrators can change the Operator and Viewer grants in **Administration → Permissions**. See the [full permission list](/architecture/security#authorization). The REST API, API keys, and MCP tools apply the same checks.
+
+## Storage connections
+
+A **storage connection** registers a location Koonj can read from or write to.
+
+| Field | Meaning |
+| --- | --- |
+| Provider | `LOCAL`, `NAS`, `SMB`, `AWS_S3`, `MINIO`, `RUSTFS`, `SCALITY`, or `CUSTOM_S3` |
+| Role | **Source** supplies files, **Target** receives them, and **Both** allows either |
+| Base path or bucket | The root of the connection. An S3 prefix acts as the root, and catalog paths are relative to it. |
+| Authentication | How Koonj reaches the storage. See [Storage authentication](/configuration/storage-authentication). |
+
+Mounted paths must be visible to the API and the transfer workers at the same location. In the Docker deployment, that location is under `/mnt/koonj`.
+
+## Catalog
+
+The **catalog** is Koonj's inventory of files and folders. A **scan** walks a storage location and records each file's path, size, timestamps, and attributes. You can browse the catalog, search it, and attach tags and name-value properties to files and folders.
+
+### Temperature
+
+Koonj classifies files as `HOT`, `WARM`, or `COLD` based on when they were last modified. Each project sets its own thresholds in **Management → Rules & policies → File temperature**. Temperature helps you decide what to archive; it doesn't move files on its own.
+
+### Storage state
+
+Each file has a storage state that shows where its contents live, such as only on the mounted source (`LOCAL_ONLY`) or archived to S3. The console shows the archive mode, for example **Archived · Copy**.
+
+## Transfers
+
+A **transfer job** moves file contents between a mounted location and object storage.
+
+| Operation | Direction | What happens |
+| --- | --- | --- |
+| Archive with **Copy** | Mounted → S3 | Koonj uploads and verifies the file and leaves the original in place. |
+| Archive with **Purge** | Mounted → S3 | Koonj uploads and verifies the file, then replaces the source with an **archive link** to free its data blocks. Requires `TRANSFER_PURGE`. |
+| Recall | S3 → Mounted | Koonj downloads and verifies the file and writes it to the destination. You can optionally remove the S3 copy after a verified restore. |
+| Interactive recall | S3 → Mounted | The FUSE gateway requests a high-priority recall when a client opens an archive link. |
+
+You choose an S3 **storage class**, such as `STANDARD`, when you archive. Cold storage classes such as Glacier Flexible Retrieval and Deep Archive require a provider restore before Koonj can read the object.
+
+### Archive links
+
+When you archive with **Purge**, Koonj replaces the source file with a symbolic link whose target is `koonj-ref:/<uuid>`. The link uses no data blocks on ext4. The catalog shows it as `koonj-ref://<uuid>` with a local footprint of `0 B`. The [transparent recall gateway](/installation/recall-gateway) presents these links as regular files and recalls the contents on first read.
+
+### Path reservations
+
+When a job is accepted, Koonj reserves the selected paths on both storage endpoints in PostgreSQL. A folder reserves everything under it. A second job that overlaps an active reservation is rejected with HTTP `409`. Archive and recall can run at the same time on paths that don't overlap.
+
+### Job lifecycle
+
+Jobs move through queued, running, and finished states. A finished job can be completed, partially failed (`PARTIAL_FAILURE`), or failed (`FAILED`). Depending on job state and your permissions, you can **Pause**, **Resume**, **Stop**, and **Restart** a job. Pause and stop take effect at the next safe checkpoint.
+
+### Lineage and checksums
+
+Every transfer is recorded in the file's **lineage**, with its source, destination, job ID, and SHA-256 checksums for both sides. You can export a folder checksum report as CSV.
+
+## Notifications
+
+Koonj writes events, such as job completions, failures, and quota warnings, to a durable **outbox**. The notification worker routes them through **rules** to **channels**: SMTP, generic webhooks, Slack, or Microsoft Teams. See [Notifications](/configuration/notifications).
+
+## Integrations
+
+- The **REST API** under `/api/v1` covers every console operation. See the [API guide](/api/overview).
+- The **MCP server** lets AI assistants browse and operate a project with a personal access token (PAT). See [Connect an MCP client](/api/mcp).
+- The **koonj CLI** installs and operates a Koonj deployment on a single machine. See the [CLI overview](/cli/overview).

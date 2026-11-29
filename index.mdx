@@ -1,27 +1,80 @@
 ---
 title: "Koonj documentation"
-description: "Find, archive, and retrieve files across cloud-mounted storage and S3-compatible buckets."
+sidebarTitle: "Introduction"
+description: "Catalog, archive, and recall files across mounted storage and S3-compatible object storage."
+icon: "house"
 ---
 
-Koonj is an open-source data catalog and archival platform. Use it to see what files you have, copy them to object storage, and bring them back when you need them. Each project has its own catalog, storage connections, and transfer jobs.
+Koonj is an open-source, project-scoped data catalog and tiered storage archival platform. You use it to see what files you have, move cold data to object storage, and bring it back when you need it, with checksum verification and full lineage at every step.
 
-<Columns cols={2}>
-  <Card title="Archive your first file" icon="rocket" href="/quickstart">
-    Scan a test directory, copy a file to S3, and verify its recall.
-  </Card>
-  <Card title="Use the console" icon="book-open" href="/guides/user">
-    Browse files, inspect their history, and track jobs.
-  </Card>
-  <Card title="Deploy to the cloud" icon="cloud" href="/installation/docker">
-    Install the packaged Docker Compose stack on a cloud host.
-  </Card>
-  <Card title="Explore the architecture" icon="diagram-project" href="/architecture">
-    See how authentication, storage, and background jobs fit together.
-  </Card>
-</Columns>
+Koonj is developed and maintained by [Apps That Matter](https://www.appsthatmatter.uk) and licensed under GPL-2.0-only.
 
 <Frame caption="Home shows recent jobs, active transfers, and your starred files.">
   <img src="/images/koonj-screenshots/2-home-page.png" alt="Koonj Home with Quick access, recent activity, and active transfers" />
 </Frame>
 
-Project administrators can [manage access and storage](/guides/administration). Developers can automate workflows through the [REST API](/api/overview) or connect an [MCP client](/api/mcp).
+## Start here
+
+<Columns cols={2}>
+  <Card title="Install with the koonj CLI" icon="terminal" href="/cli/overview">
+    Install and run the full stack on a laptop or single server. Docker is the only prerequisite.
+  </Card>
+  <Card title="Archive your first file" icon="rocket" href="/quickstart">
+    Scan a directory, archive a file to S3, and verify the recall.
+  </Card>
+  <Card title="Understand the concepts" icon="lightbulb" href="/concepts">
+    Learn how projects, connections, jobs, and archive links fit together.
+  </Card>
+  <Card title="Explore the architecture" icon="diagram-project" href="/architecture">
+    See every service, how they communicate, and where the CLI fits.
+  </Card>
+</Columns>
+
+## What you can do with Koonj
+
+<CardGroup cols={3}>
+  <Card title="Catalog and explore" icon="folder-tree">
+    Scan mounted directories and S3 buckets. Browse a hierarchical inventory, inspect checksums and lineage, and classify files as `HOT`, `WARM`, or `COLD`.
+  </Card>
+  <Card title="Archive and recall" icon="box-archive">
+    Copy or move files to S3-compatible storage and restore them later. Transfers run on scalable workers with pause, resume, stop, and retry.
+  </Card>
+  <Card title="Transparent recall" icon="hard-drive">
+    Open archived files from Windows Explorer, macOS Finder, or Linux through a FUSE gateway with an optional SMB share.
+  </Card>
+  <Card title="Projects and access control" icon="users">
+    Isolate data per project, invite members by email, and sign in through Keycloak with OIDC, SAML, or social providers.
+  </Card>
+  <Card title="Notifications" icon="bell">
+    Deliver job and quota alerts through SMTP, Slack, Microsoft Teams, and HMAC-signed webhooks.
+  </Card>
+  <Card title="Automation and AI" icon="robot">
+    Drive Koonj through the REST API or connect Claude Desktop, Cursor, and other agents through the MCP server.
+  </Card>
+</CardGroup>
+
+## Supported storage
+
+| Type | Providers |
+| --- | --- |
+| Mounted file storage | Local directories, NAS mounts, and SMB/CIFS shares mounted on the host |
+| Object storage | Amazon S3, MinIO, RustFS, Scality, LocalStack, and other S3-compatible endpoints |
+
+## Choose how to run Koonj
+
+| You want to | Use |
+| --- | --- |
+| Try Koonj or run it on one machine | The [koonj CLI](/installation/cli). It downloads a verified release, generates secrets, and starts the stack. |
+| Deploy to a cloud host and manage Compose yourself | The [Docker Compose deployment](/installation/docker) from the release ZIP. |
+| Change Koonj itself | The [local development stack](/developers/local-development). |
+
+See [Choose an installation method](/installation/overview) for a detailed comparison.
+
+## Find your path
+
+- **Users** browse the catalog and run transfers. Start with the [console guide](/guides/user).
+- **Project administrators** manage members, storage, and alerts. See [Administer Koonj](/guides/administration).
+- **Operators** install, configure, and run Koonj. See [Installation](/installation/overview) and [Configuration](/configuration/overview).
+- **Developers** automate Koonj through the [REST API](/api/overview) or an [MCP client](/api/mcp), or [contribute](/developers/contributing).
+
+Need help? See the [FAQ](/faq) or [get support](/support).

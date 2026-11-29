@@ -1,0 +1,77 @@
+---
+title: "Configuration overview"
+sidebarTitle: "Overview"
+description: "Learn where Koonj settings live, how to change them, and which settings to review before production."
+icon: "sliders"
+---
+
+Koonj services are configured through environment variables. In the Docker deployment, Docker Compose reads them from `.env` in the deployment directory and passes them to each container.
+
+## Where settings live
+
+| Install method | File | How to change it |
+| --- | --- | --- |
+| koonj CLI | `~/.koonj/deployment/.env` | `koonj config set <key> <value>`, or `koonj config edit`. The CLI derives URL, port, and bind settings for you. See [CLI configuration](/cli/configuration). |
+| Docker Compose | `docker/.env`, copied from `.env.example` | Edit `.env`, then run `docker compose up -d` to recreate affected containers. |
+| From source | Shell environment or IDE run configuration | Export variables before `mvn spring-boot:run`. Defaults are in `koonj-server/src/main/resources/application.yml`. |
+
+Other files you may change:
+
+| File | Purpose |
+| --- | --- |
+| `keycloak/koonj-realm.json` | Realm template imported on Keycloak's first start: clients, roles, groups, and seeded accounts |
+| `docker-compose.otel.yml` | Overlay that adds OpenObserve and enables telemetry export |
+| `ui/config.js` | Browser runtime config. `koonj-ui` rewrites `keycloakUrl` from `KOONJ_KEYCLOAK_EXTERNAL_URL` on start, so published images need no file changes. |
+
+<Warning>
+Keep `.env` out of source control and restrict it to the deployment owner (`chmod 600`). It holds database, broker, and identity provider passwords. Use your platform's secret store for production credentials.
+</Warning>
+
+## Configuration areas
+
+<Columns cols={2}>
+  <Card title="Identity and sign-in" icon="id-card" href="/configuration/identity">
+    Keycloak URLs, redirect URIs, roles, registration, and Google or GitHub sign-in.
+  </Card>
+  <Card title="Storage authentication" icon="key" href="/configuration/storage-authentication">
+    Workload identity, customer IAM roles, Secrets Manager, and credential encryption.
+  </Card>
+  <Card title="Transfer workers and scaling" icon="server" href="/configuration/transfer-workers">
+    Worker pools, concurrency limits, RabbitMQ, and replicas.
+  </Card>
+  <Card title="Notifications" icon="bell" href="/configuration/notifications">
+    SMTP defaults, webhooks, quotas, and license alerts.
+  </Card>
+  <Card title="Logging and observability" icon="chart-line" href="/configuration/observability">
+    Log levels, log files, OpenObserve, and OTLP export.
+  </Card>
+  <Card title="Environment variables" icon="list" href="/configuration/environment-variables">
+    Every setting with its default.
+  </Card>
+</Columns>
+
+## Minimum production configuration
+
+Before you expose a deployment, set at least:
+
+| Setting | Why |
+| --- | --- |
+| `KOONJ_DB_PASSWORD`, `KEYCLOAK_DB_PASSWORD`, `KEYCLOAK_ADMIN_PASSWORD`, `KOONJ_RABBITMQ_PASSWORD` | Replace every `CHANGE_ME` placeholder. Services store these in their volumes on first start. |
+| `KOONJ_KEYCLOAK_EXTERNAL_URL` | The browser-facing Keycloak URL. Also used as the token issuer. |
+| `KOONJ_PUBLIC_UI_URL` | The console URL. Used for Keycloak redirect URIs and invitation links. |
+| `KOONJ_CORS_ALLOWED_ORIGINS` | The console origin, if the API is served from a different origin. |
+| `KOONJ_DATA_MOUNT` | The host directory to catalog. |
+| `KOONJ_STORAGE_KEY_PROVIDER` | `aws-kms` or `local` if you store access keys. See [Encrypt credentials](/configuration/storage-authentication#encrypt-credentials-before-storing-them). |
+| `KOONJ_DDL_AUTO` | `update` creates the schema on first start. Consider `validate` once the schema exists, and apply release migrations yourself. |
+
+Then work through the [security checklist](/operations/security-checklist).
+
+## Apply changes
+
+After editing `.env`, recreate the containers whose settings changed:
+
+```bash
+docker compose up -d --wait
+```
+
+Include the same Compose files and profiles you started with, for example `-f docker-compose.yml -f docker-compose.otel.yml` or `--profile smb`. With the CLI, `koonj config set` applies the change for you unless you pass `--no-apply`.

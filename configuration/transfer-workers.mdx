@@ -1,0 +1,101 @@
+---
+title: "Transfer workers and scaling"
+description: "Configure distributed transfer workers, worker pools, RabbitMQ, concurrency limits, and API replicas."
+keywords: ["scaling", "RabbitMQ", "worker pools", "concurrency", "replicas"]
+icon: "server"
+---
+
+The Docker deployment runs `koonj-server` as the API and dispatch relay, and a separate `koonj-transfer-worker` that executes scans, archives, and recalls. Both use the same image. For how dispatch and reservations work, see [Transfers and workers](/architecture/transfers).
+
+## Required settings
+
+| Setting | API replicas | Transfer workers |
+| --- | --- | --- |
+| `KOONJ_TRANSFER_RABBIT_ENABLED` | `true` | `true` |
+| `KOONJ_TRANSFER_WORKER_ENABLED` | `false` | `true` |
+| `KOONJ_TRANSFER_RELAY_ENABLED` | `true` on at least one | `false` |
+| `KOONJ_TRANSFER_WORKER_POOL` | — | The pool this worker serves, `default` by default |
+
+The Compose stack sets the worker values for you. Keep worker HTTP ports on a private network.
+
+The API and eligible workers must see every mounted path at its registered location. Use identical namespace, alias, case, routing, and capacity settings on every replica.
+
+## RabbitMQ
+
+Transfers use the shared broker settings (`KOONJ_RABBITMQ_*`) unless you override them:
+
+| Setting | Purpose |
+| --- | --- |
+| `KOONJ_TRANSFER_RABBIT_HOST`, `_PORT` | Broker address |
+| `KOONJ_TRANSFER_RABBIT_USERNAME`, `_PASSWORD` | Broker credentials |
+| `KOONJ_TRANSFER_RABBIT_VHOST` | Virtual host |
+| `KOONJ_TRANSFER_RABBIT_SSL` | AMQP over TLS |
+
+In a shared or SaaS deployment, give transfer and notification traffic separate credentials and virtual hosts. Each worker declares the queues for its pool on startup. Use a replicated RabbitMQ cluster for quorum queue failover and a highly available PostgreSQL instance.
+
+## Route mounts to worker pools
+
+```properties
+KOONJ_TRANSFER_MOUNT_POOLS="/mnt/media=media;/mnt/projects=projects"
+```
+
+Run workers with `KOONJ_TRANSFER_WORKER_POOL=media` and `KOONJ_TRANSFER_WORKER_POOL=projects`. The longest matching prefix wins. Unmatched paths and S3-only scans use `default`. Change mounts or aliases only after affected jobs drain.
+
+## Tune concurrency
+
+| Setting | Default | Scope |
+| --- | --- | --- |
+| `KOONJ_TRANSFER_BACKGROUND_WORKERS` | `2` | Bulk jobs per worker instance |
+| `KOONJ_TRANSFER_INTERACTIVE_WORKERS` | `1` | FUSE recalls per worker instance |
+| `KOONJ_TRANSFER_TENANT_JOBS` | `2` | Active bulk jobs per project |
+| `KOONJ_TRANSFER_TENANT_INTERACTIVE_JOBS` | `1` | Active FUSE recalls per project |
+| `KOONJ_TRANSFER_BACKEND_JOBS` | `8` | Active jobs per bucket or mounted domain |
+| `KOONJ_TRANSFER_MAX_PARALLEL_FILES` | `24` | Files per job |
+| `KOONJ_TRANSFER_IN_FLIGHT_MIB` | `512` | In-flight bytes per job |
+| `KOONJ_S3_MAX_CONNECTIONS` | `64` | S3 connections per storage connection per instance |
+| `KOONJ_S3_CONNECTION_ACQUIRE_TIMEOUT` | `10m` | Wait for a pooled S3 connection |
+| `KOONJ_TRANSFER_EMBEDDED_JOBS` | `1` | Job concurrency in embedded mode |
+
+Scale one service at a time. Watch queue age, worker throughput, and S3 and filesystem utilization.
+
+## Scale API replicas
+
+```bash
+docker compose up -d --scale koonj-server=3 --scale koonj-transfer-worker=3
+```
+
+For multiple hosts, run API replicas on different ports or hosts behind a load balancer:
+
+```nginx
+upstream koonj_api {
+    server 10.0.0.11:8080;
+    server 10.0.0.12:8080;
+    keepalive 32;
+}
+```
+
+Route `/api/v1/mcp/sse` and `/api/v1/mcp/message` to a single instance, because MCP sessions are held in memory.
+
+## Scale the console
+
+`koonj-ui` serves static files and proxies the API. The packaged service binds one host port, so run additional instances on distinct ports or hosts behind a load balancer.
+
+## Size the database and JVM
+
+| Setting | Default | Purpose |
+| --- | --- | --- |
+| `KOONJ_DB_POOL_SIZE` | `20` | HikariCP pool per API or worker instance |
+| `KOONJ_NOTIFICATION_DB_POOL_SIZE` | `4` | Pool per notification worker |
+| `KOONJ_SERVER_MEMORY` | `2G` | Container memory limit for the API and transfer worker |
+| `KOONJ_NOTIFICATION_WORKER_MEMORY` | `512M` | Container memory limit for the notification worker |
+| `KOONJ_MAX_THREADS` | `200` | Tomcat maximum threads |
+
+Budget PostgreSQL connections across all API, transfer worker, and notification worker instances. The container images size the JVM heap to 75% of the memory limit.
+
+## Change execution mode
+
+To switch between embedded and distributed execution, stop accepting work, let pending and running jobs finish, and stop every instance. Reconcile any interrupted jobs first. With `KOONJ_DDL_AUTO=update`, start one server to update the schema before adding replicas. See [Upgrade Koonj](/operations/upgrades).
+
+## Run the worker integration test
+
+The broker integration test is opt-in. Point `KOONJ_TRANSFER_IT_POSTGRES_URL` at a disposable PostgreSQL database, and set `KOONJ_TRANSFER_IT_USERNAME`, `KOONJ_TRANSFER_IT_PASSWORD`, `KOONJ_TRANSFER_IT_RABBIT_PORT`, `KOONJ_TRANSFER_IT_RABBIT_USERNAME`, `KOONJ_TRANSFER_IT_RABBIT_PASSWORD`, and `KOONJ_TRANSFER_IT_RABBIT_VHOST` for a disposable broker. Then run `mvn -pl koonj-server -am test`.

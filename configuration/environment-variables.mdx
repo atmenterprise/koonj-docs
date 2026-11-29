@@ -1,0 +1,181 @@
+---
+title: "Environment variable reference"
+sidebarTitle: "Environment variables"
+description: "Every Koonj deployment setting, with its default value and purpose."
+keywords: ["environment variables", ".env", "configuration reference", "settings"]
+icon: "list"
+---
+
+Defaults are the values in the packaged `.env.example` or, for settings not in that file, the server's built-in default. **CLI** marks values the koonj CLI derives or generates; change those through [`koonj config set`](/cli/configuration) settings instead of editing them directly.
+
+## Deployment
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `KOONJ_VERSION` | `latest` | Image tag to run. **CLI** |
+| `KOONJ_DATA_MOUNT` | `./data` | Host directory mounted at `/mnt/koonj` in the API and transfer worker. **CLI** |
+| `KOONJ_SERVER_MEMORY` | `2G` | Memory limit for `koonj-server` and `koonj-transfer-worker` |
+| `KOONJ_NOTIFICATION_WORKER_MEMORY` | `512M` | Memory limit for `koonj-notification-worker` |
+| `KOONJ_UI_PORT` | `80` | Console host port. **CLI** |
+| `KOONJ_UI_BIND` | `0.0.0.0` | Console bind address. **CLI** |
+| `KOONJ_PUBLIC_UI_URL` | empty (`http://localhost`) | Public console URL for redirects and invitation links. **CLI** |
+| `KOONJ_CORS_ALLOWED_ORIGINS` | `http://localhost` | Comma-separated allowed browser origins. **CLI** |
+
+## PostgreSQL
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `KOONJ_DB_NAME` | `koonj` | Database name |
+| `KOONJ_DB_USERNAME` | `koonj` | Database user |
+| `KOONJ_DB_PASSWORD` | required | Database password. Fixed after first start. **CLI** |
+| `KOONJ_DB_URL` | `jdbc:postgresql://localhost:5432/koonj?reWriteBatchedInserts=true` | JDBC URL, for deployments outside Compose |
+| `KOONJ_DDL_AUTO` | `update` | Hibernate schema mode: `update`, `validate`, or `none` |
+| `KOONJ_DB_POOL_SIZE` | `20` | Maximum connections per API or worker instance |
+| `KOONJ_PG_PORT` | `5432` | Host port. **CLI** |
+| `KOONJ_PG_BIND` | `127.0.0.1` | Host bind address. **CLI** |
+
+## Keycloak and authentication
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `KEYCLOAK_ADMIN` | `admin` | Keycloak bootstrap admin user |
+| `KEYCLOAK_ADMIN_PASSWORD` | required | Keycloak admin password. Fixed after first start. **CLI** |
+| `KEYCLOAK_DB_PASSWORD` | required | Keycloak database password. Fixed after first start. **CLI** |
+| `KOONJ_KEYCLOAK_PORT` | `8180` | Host port. **CLI** |
+| `KOONJ_KEYCLOAK_BIND` | `127.0.0.1` | Host bind address. **CLI** |
+| `KOONJ_KEYCLOAK_EXTERNAL_URL` | `http://localhost:8180` | Browser-facing Keycloak URL, also the token issuer base. **CLI** |
+| `KOONJ_AUTH_ISSUER_URI` | `http://localhost:8180/realms/koonj` | Token issuer, for deployments outside Compose |
+| `KOONJ_AUTH_JWK_SET_URI` | `…/realms/koonj/protocol/openid-connect/certs` | Signing keys endpoint, for deployments outside Compose |
+| `KOONJ_BASIC_AUTH_ENABLED` | `false` | Enable HTTP Basic for legacy scripts |
+| `KOONJ_BASIC_AUTH_USERNAME` | empty | Basic user |
+| `KOONJ_BASIC_AUTH_PASSWORD` | empty | Basic password |
+| `KOONJ_BASIC_AUTH_ROLE` | `KOONJ_VIEWER` | Role granted to the Basic user |
+
+## Server
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `KOONJ_SERVER_PORT` | `8080` | API HTTP port |
+| `KOONJ_MAX_THREADS` | `200` | Tomcat maximum threads |
+| `KOONJ_LOG_LEVEL` | `INFO` | `DEBUG` or `TRACE` for diagnostics |
+| `KOONJ_LOG_FILE` | empty | API rolling log file |
+| `KOONJ_TRANSFER_WORKER_LOG_FILE` | empty | Transfer worker rolling log file |
+| `KOONJ_REPORT_TIMEOUT` | `10m` | Async request timeout for long-running downloads such as the folder checksum report |
+| `KOONJ_PROJECTS_AGENT_IDS` | `00000000-0000-0000-0000-000000000001` | Projects the FUSE agent may act in |
+| `KOONJ_MCP_MAX_SESSIONS` | `512` | Open MCP SSE sessions per instance |
+| `KOONJ_MCP_MAX_CALLS` | `64` | Simultaneous MCP requests per instance |
+| `JAVA_OPTS` | container-aware defaults | JVM options |
+| `SPRING_PROFILES_ACTIVE` | `production` | Spring profiles |
+
+## RabbitMQ
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `KOONJ_RABBITMQ_HOST` | `rabbitmq` | Broker host |
+| `KOONJ_RABBITMQ_PORT` | `5672` | AMQP port |
+| `KOONJ_RABBITMQ_USERNAME` | `koonj` | Broker user |
+| `KOONJ_RABBITMQ_PASSWORD` | required | Broker password. Fixed after first start. **CLI** |
+| `KOONJ_RABBITMQ_VHOST` | `koonj` | Virtual host |
+| `KOONJ_RABBITMQ_SSL` | `false` | AMQP over TLS |
+
+## Transfers
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `KOONJ_TRANSFER_RABBIT_ENABLED` | `true` in Compose | Distributed execution through RabbitMQ |
+| `KOONJ_TRANSFER_WORKER_ENABLED` | `true` | Execute jobs in this process |
+| `KOONJ_TRANSFER_RELAY_ENABLED` | `true` | Publish pending jobs from this process |
+| `KOONJ_TRANSFER_WORKER_POOL` | `default` | Pool this worker serves |
+| `KOONJ_TRANSFER_MOUNT_POOLS` | empty | `prefix=pool` routes, separated by `;` |
+| `KOONJ_TRANSFER_STORAGE_ALIASES` | empty | Alternate paths to the same physical storage |
+| `KOONJ_TRANSFER_MOUNTED_DOMAIN` | `default` | Reservation namespace for mounted storage |
+| `KOONJ_TRANSFER_CASE_INSENSITIVE_MOUNTS` | `true` | Case-insensitive mounted path comparison |
+| `KOONJ_TRANSFER_BACKGROUND_WORKERS` | `2` | Bulk jobs per worker |
+| `KOONJ_TRANSFER_INTERACTIVE_WORKERS` | `1` | FUSE recalls per worker |
+| `KOONJ_TRANSFER_TENANT_JOBS` | `2` | Bulk jobs per project |
+| `KOONJ_TRANSFER_TENANT_INTERACTIVE_JOBS` | `1` | FUSE recalls per project |
+| `KOONJ_TRANSFER_BACKEND_JOBS` | `8` | Jobs per bucket or mounted domain |
+| `KOONJ_TRANSFER_MAX_PARALLEL_FILES` | `24` | Files per job |
+| `KOONJ_TRANSFER_IN_FLIGHT_MIB` | `512` | In-flight bytes per job |
+| `KOONJ_TRANSFER_EMBEDDED_JOBS` | `1` | Concurrency in embedded mode |
+| `KOONJ_S3_MAX_CONNECTIONS` | `64` | S3 connections per storage connection per instance |
+| `KOONJ_S3_CONNECTION_ACQUIRE_TIMEOUT` | `10m` | Wait for a pooled S3 connection |
+| `KOONJ_TRANSFER_RABBIT_HOST`, `_PORT`, `_USERNAME`, `_PASSWORD`, `_VHOST`, `_SSL` | `KOONJ_RABBITMQ_*` | Separate broker settings for transfers |
+
+## Storage authentication
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `KOONJ_STORAGE_KEY_PROVIDER` | `disabled` | `aws-kms`, `local`, or `disabled` |
+| `KOONJ_STORAGE_KMS_KEY_ARN` | empty | Active KMS key ARN |
+| `KOONJ_STORAGE_KMS_PREVIOUS_KEY_ARNS` | empty | Retained KMS key ARNs |
+| `KOONJ_STORAGE_LOCAL_ACTIVE_KEY` | empty | Active local key ID |
+| `KOONJ_STORAGE_LOCAL_KEYS` | empty | `id:base64-key` pairs |
+| `KOONJ_STORAGE_SECRET_CACHE_TTL` | `PT30S` | Credential cache lifetime (1–300 s) |
+| `KOONJ_STORAGE_ALLOW_INSECURE_ENDPOINTS` | `false` | Allow HTTP S3 endpoints. The packaged Compose file sets it to `true`. |
+| `KOONJ_AWS_ALLOW_DEFAULT_CHAIN` | `true` | Allow the deployment's own AWS credentials |
+| `KOONJ_AWS_EXTERNAL_ID_NAMESPACE` | empty | UUID for customer role external IDs |
+| `KOONJ_AWS_SECRETS_REGION` | empty | Enables `aws-sm:` secret references |
+
+## Notifications
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `KOONJ_NOTIFICATION_DB_POOL_SIZE` | `4` | Worker database connections |
+| `KOONJ_NOTIFICATION_EMAIL_CONCURRENCY` | `2` | SMTP consumers per worker |
+| `KOONJ_NOTIFICATION_WEBHOOK_CONCURRENCY` | `2` | Webhook consumers per worker |
+| `KOONJ_NOTIFICATION_POLL_INTERVAL` | `1s` | Outbox polling interval |
+| `KOONJ_MAIL_HOST` | empty | SMTP relay. **CLI** (`smtp.host`) |
+| `KOONJ_MAIL_PORT` | `587` | SMTP port. **CLI** |
+| `KOONJ_MAIL_USERNAME` | empty | SMTP user. **CLI** |
+| `KOONJ_MAIL_PASSWORD` | empty | SMTP password. **CLI** (`smtp.password`) |
+| `KOONJ_MAIL_FROM` | empty | Sender. **CLI** |
+| `KOONJ_MAIL_TLS` | `STARTTLS` | `STARTTLS`, `SSL`, or `NONE`. **CLI** |
+| `KOONJ_MAIL_TIMEOUT` | `10s` | SMTP timeout |
+| `KOONJ_MAIL_MAX_ATTEMPTS` | `3` | SMTP attempts (1–10) |
+| `KOONJ_MAIL_RETRY_DELAY` | `30s` | Initial SMTP retry delay |
+| `KOONJ_WEBHOOK_CONNECT_TIMEOUT` | `5s` | Webhook connection timeout |
+| `KOONJ_WEBHOOK_REQUEST_TIMEOUT` | `10s` | Webhook timeout per attempt |
+| `KOONJ_WEBHOOK_MAX_ATTEMPTS` | `3` | Webhook attempts (1–10) |
+| `KOONJ_WEBHOOK_RETRY_DELAY` | `1s` | Initial webhook retry delay |
+
+## Quotas and licensing
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `KOONJ_QUOTA_CATALOGED_FILES` | `0` | Cataloged file limit (`0` disables) |
+| `KOONJ_QUOTA_STORAGE_CONNECTIONS` | `0` | Connection limit |
+| `KOONJ_QUOTA_TRANSFER_CONCURRENCY` | `0` | Simultaneous transfers per instance |
+| `KOONJ_LICENSE_EXPIRES_AT` | empty | License expiry (UTC) |
+| `KOONJ_LICENSE_GRACE_ENDS_AT` | empty | Grace period end (UTC) |
+| `KOONJ_NOTIFICATION_LIMIT_CHECK_INTERVAL` | `1m` | Quota sampling interval |
+
+## FUSE and SMB gateways
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `KOONJ_FUSE_BACKING_DIR` | `/srv/koonj/backing` | Host backing directory. **CLI** |
+| `KOONJ_FUSE_MOUNT_POINT` | `/srv/koonj/share` | Host mount point. **CLI** |
+| `KOONJ_FUSE_ALLOW_OTHER` | `true` | Let Samba and other users access the mount |
+| `KOONJ_FUSE_JAR` | empty | Local FUSE JAR for host agents |
+| `KOONJ_AGENT_CLIENT_ID` | `koonj-agent` | Keycloak client for the gateway |
+| `KOONJ_AGENT_CLIENT_SECRET` | empty | Its secret. **CLI** |
+| `KOONJ_AGENT_TOKEN_URI` | `http://keycloak:8080/realms/koonj/protocol/openid-connect/token` | Token endpoint |
+| `KOONJ_AGENT_PROJECT_ID` | empty | Project for the mount; Default project if empty |
+| `KOONJ_SMB_BIND` | `127.0.0.1` | SMB bind address |
+| `KOONJ_SMB_PORT` | `445` | SMB port |
+| `KOONJ_SMB_PASSWORD` | empty | Password for the `koonj` share user. **CLI** |
+
+## Observability
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `OPENOBSERVE_ROOT_EMAIL` | empty | OpenObserve admin email. **CLI** |
+| `OPENOBSERVE_ROOT_PASSWORD` | empty | OpenObserve admin password. **CLI** |
+| `OPENOBSERVE_AUTHORIZATION` | empty | `Basic` header for ingestion. **CLI** |
+| `OPENOBSERVE_PORT`, `OPENOBSERVE_BIND` | `5080` | OpenObserve host port and bind. **CLI** |
+| `KOONJ_OPENOBSERVE_URL` | empty | Browser-facing OpenObserve URL. **CLI** |
+| `KOONJ_OPENOBSERVE_ORGANIZATION` | `default` | Ingestion organization |
+| `KOONJ_OPENOBSERVE_DASHBOARDS_ENDPOINT` | derived | Dashboards API endpoint |
+| `KOONJ_OPENOBSERVE_DASHBOARDS_AUTHORIZATION` | ingestion credential | Credential that can create dashboards |
+| `KOONJ_OTLP_LOGS_ENDPOINT` | empty | OTLP/HTTP logs endpoint |

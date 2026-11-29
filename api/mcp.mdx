@@ -1,6 +1,7 @@
 ---
 title: "Connect an MCP client"
 description: "Connect an AI assistant to a Koonj project using a personal access token."
+icon: "robot"
 ---
 
 Koonj's Model Context Protocol (MCP) server lets a compatible client browse storage, inspect file history, and request operations allowed by your project permissions. It uses the MCP `2024-11-05` HTTP transport with Server-Sent Events (SSE).
@@ -18,10 +19,116 @@ Koonj's Model Context Protocol (MCP) server lets a compatible client browse stor
 
 ## Configure the client
 
-Use the example under **Client configuration** for Claude Desktop, Cursor, Windsurf, or a custom MCP client. Use the HTTPS origin of your Koonj deployment. The SSE endpoint is `/api/v1/mcp/sse`. The stream announces the session-specific message endpoint. Send `Authorization: Bearer <PAT>` with the stream request and message requests.
+Use the example under **Client configuration** in the console, or one of the examples below. Use the HTTPS origin of your Koonj deployment. The SSE endpoint is `/api/v1/mcp/sse`. The stream announces the session-specific message endpoint. Send `Authorization: Bearer <PAT>` with the stream request and message requests.
 
 The project is part of the token. If your client sends `X-Koonj-Project`, use the same project ID. Keep the token in a private configuration or secret store and revoke it in **Personal Access Tokens** when you no longer need it. After an identity-provider role change, revoke existing tokens and issue replacements.
 
 ## Configure a reverse proxy
 
 The packaged Docker proxy includes MCP routes. With a custom proxy, disable buffering, caching, and compression for the SSE route. Route `/api/v1/mcp/sse` and `/api/v1/mcp/message` to the same API instance so they share session state. Keep tokens out of proxy and application logs. For clients that pass a token in the SSE URL, redact the query string.
+
+Each instance allows 512 open SSE sessions and 64 simultaneous MCP requests by default. Change them with `KOONJ_MCP_MAX_SESSIONS` and `KOONJ_MCP_MAX_CALLS`. Each token can open up to 16 streams, and each stream can run up to eight requests at once. The server sends a heartbeat every 20 seconds, and clients reconnect after a restart or the 24-hour session timeout.
+
+## Client examples
+
+<Tabs>
+  <Tab title="Claude Desktop">
+    Install Node.js 20 or later and use `mcp/mcp-bridge.mjs` from the deployment bundle. Add this entry under `mcpServers` in `claude_desktop_config.json`, using absolute paths:
+
+    ```json
+    {
+      "mcpServers": {
+        "koonj": {
+          "command": "/absolute/path/to/node",
+          "args": [
+            "/absolute/path/to/mcp/mcp-bridge.mjs",
+            "--url", "https://koonj.example.com/api/v1/mcp/sse",
+            "--project", "00000000-0000-0000-0000-000000000001"
+          ],
+          "env": { "KOONJ_TOKEN": "YOUR_KOONJ_TOKEN" }
+        }
+      }
+    }
+    ```
+
+    The file is at `~/Library/Application Support/Claude/claude_desktop_config.json` on macOS and `%APPDATA%\Claude\claude_desktop_config.json` on Windows. Quit and reopen Claude Desktop after editing it.
+  </Tab>
+  <Tab title="Cursor">
+    Save this in your private `~/.cursor/mcp.json` or a private project-level `.cursor/mcp.json`:
+
+    ```json
+    {
+      "mcpServers": {
+        "koonj": {
+          "url": "https://koonj.example.com/api/v1/mcp/sse",
+          "headers": {
+            "Authorization": "Bearer ${env:KOONJ_TOKEN}",
+            "X-Koonj-Project": "00000000-0000-0000-0000-000000000001"
+          }
+        }
+      }
+    }
+    ```
+  </Tab>
+  <Tab title="Windsurf">
+    Add this to `~/.codeium/windsurf/mcp_config.json` and refresh the MCP servers:
+
+    ```json
+    {
+      "mcpServers": {
+        "koonj": {
+          "serverUrl": "https://koonj.example.com/api/v1/mcp/sse",
+          "headers": {
+            "Authorization": "Bearer YOUR_KOONJ_TOKEN",
+            "X-Koonj-Project": "00000000-0000-0000-0000-000000000001"
+          }
+        }
+      }
+    }
+    ```
+  </Tab>
+  <Tab title="Python">
+    Install the SDK with `python -m pip install mcp`, and set `KOONJ_MCP_URL`, `KOONJ_PROJECT`, and `KOONJ_TOKEN`.
+
+    ```python
+    import asyncio, os
+    from mcp import ClientSession
+    from mcp.client.sse import sse_client
+
+    async def main():
+        headers = {
+            "Authorization": f"Bearer {os.environ['KOONJ_TOKEN']}",
+            "X-Koonj-Project": os.environ["KOONJ_PROJECT"],
+        }
+        async with sse_client(os.environ["KOONJ_MCP_URL"], headers=headers) as (read, write):
+            async with ClientSession(read, write) as session:
+                await session.initialize()
+                print([tool.name for tool in (await session.list_tools()).tools])
+                result = await session.call_tool("search_catalog_files", {"limit": 10})
+                print(result.content[0].text)
+
+    asyncio.run(main())
+    ```
+
+    For LangChain, configure `MultiServerMCPClient` from `langchain-mcp-adapters` with `"transport": "sse"` and the same URL and headers.
+  </Tab>
+</Tabs>
+
+## Tools
+
+| Tool | Required permission |
+| --- | --- |
+| `list_storage_locations`, `search_catalog_files`, `get_file_details`, `get_file_lineage` | `CATALOG_VIEW` |
+| `get_storage_status` | `STORAGE_VIEW` |
+| `queue_archive` | `TRANSFER_RUN`, plus `TRANSFER_PURGE` for `PURGE` |
+| `queue_recall`, `sync_recall_file` | `TRANSFER_RUN` |
+| `get_job_status` | `ACTIVITY_VIEW` and job ownership |
+| `control_job` | `ACTIVITY_CONTROL` and job ownership. Resume and retry also need permission to run the original operation. |
+| `trigger_catalog_scan` | `CATALOG_OPERATE` |
+| `get_system_health` | `OBSERVABILITY_VIEW` |
+
+Search uses the project's `HOT`, `WARM`, and `COLD` thresholds and returns `archiveState` separately. Pages start at zero and hold up to 50 entries. Pass a file ID to `get_file_details` for the full path and metadata. Permission denials are returned as tool results with `isError: true` and leave the session open.
+
+## Token lifecycle
+
+Tokens use your Koonj roles at issuance. Changes to Koonj role permissions and project membership apply to existing tokens immediately. Revocation stops new requests immediately, and the heartbeat closes open streams within about 20 seconds. Jobs already queued continue under the normal job controls.

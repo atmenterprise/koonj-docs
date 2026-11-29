@@ -1,0 +1,78 @@
+---
+title: "Choose an installation method"
+sidebarTitle: "Overview"
+description: "Compare the koonj CLI, the Docker Compose deployment, and the development stack, and check the requirements."
+icon: "map"
+---
+
+Every Koonj installation runs the same container images. The methods differ in who manages the configuration and how much control you get.
+
+<Columns cols={3}>
+  <Card title="koonj CLI" icon="terminal" href="/installation/cli">
+    One command installs and runs Koonj on a laptop or single server. The CLI writes the configuration for you.
+  </Card>
+  <Card title="Docker Compose" icon="docker" href="/installation/docker">
+    Run the release's Compose stack on a cloud host and edit `.env` yourself.
+  </Card>
+  <Card title="Development stack" icon="code" href="/developers/local-development">
+    Run the API and console from source against local services.
+  </Card>
+</Columns>
+
+## Compare methods
+
+| | koonj CLI | Docker Compose deployment |
+| --- | --- | --- |
+| Best for | Evaluation, labs, single-server installs | Cloud hosts and production deployments you manage |
+| Prerequisites | Docker | Docker, plus manual configuration |
+| Configuration | Generated from a few questions; change it with `koonj config set` | Edit `.env`, `keycloak/koonj-realm.json`, and Compose overlays |
+| Secrets | Generated and stored in a `0600` `.env` | You set every `CHANGE_ME` value |
+| Default passwords | Replaced automatically | You change them in Keycloak |
+| Release verification | Automatic SHA-256 check | `sha256sum -c SHA256SUMS.txt` |
+| Upgrades | `koonj upgrade` with automatic backup and rollback | Manual, following [Upgrade Koonj](/operations/upgrades) |
+| TLS and public hostnames | Out of scope; serves plain HTTP. Use `publicUrls` behind your own proxy. | You add a TLS reverse proxy |
+| FUSE and SMB gateways | Optional on Linux; `koonj mount` on any platform | Optional on Linux |
+
+<Tip>
+Both methods produce an ordinary Docker Compose project. You can start with the CLI and later manage the project in `~/.koonj/deployment` with `docker compose` directly.
+</Tip>
+
+## Requirements
+
+### koonj CLI
+
+| Requirement | Minimum |
+| --- | --- |
+| Docker | Docker Desktop (macOS, Windows) or Docker Engine or Desktop (Linux). Docker 24+ and Compose 2.17+. |
+| Memory | 4 GB for Docker; 6 GB or more recommended |
+| Disk | About 5 GB free for images and databases |
+| Free ports | 80 (console), 8180 (Keycloak), 5432 (PostgreSQL, local only). 5080 if you enable OpenObserve. |
+| Platforms | macOS and Linux on x64 or arm64, and Windows. Alpine and other musl-based distributions need the npm package. |
+
+### Docker Compose deployment
+
+| Requirement | Minimum |
+| --- | --- |
+| Docker | Docker Engine 24+ with Compose v2 (2.17+ for the `smb` profile) |
+| Memory | 4 GB minimum, 8 GB recommended |
+| Disk | 20 GB for the stack, plus capacity for your data |
+| Network | HTTPS reverse proxy for the console and Keycloak in production |
+
+### Transparent recall gateway
+
+The FUSE and SMB gateway containers need a Linux Docker Engine host with `/dev/fuse` and a backing filesystem that stores short symbolic links inline, such as ext4. See [Set up transparent recall](/installation/recall-gateway).
+
+## Images and platforms
+
+The `koonj-server`, `koonj-notification-worker`, `koonj-ui`, and `koonj-fuse` images are published to Docker Hub under `appsthatmatter/` for `linux/amd64` and `linux/arm64`, so they run natively on Apple Silicon. The third-party images in the stack also publish both platforms, except the Samba image used by the Linux-only `smb` profile, which is amd64 only.
+
+## Release assets
+
+Each Koonj release on [GitHub Releases](https://github.com/atmenterprise/koonj/releases) publishes:
+
+| Asset | Contents |
+| --- | --- |
+| `koonj-<version>-koonj-deployment.zip` | The Docker Compose deployment, with Dockerfiles, JARs, and compiled UI assets |
+| `koonj-cli-<version>.tar.gz` | The CLI bundle. Runs the published images, so it has no JARs or Dockerfiles. |
+| `manifest.json` | Release metadata the CLI reads: bundle URL and checksum, minimum Docker and Compose versions, and each image's digest and platforms |
+| `SHA256SUMS.txt` | Checksums for the ZIP, the bundle, and the manifest |

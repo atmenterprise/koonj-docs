@@ -1,6 +1,7 @@
 ---
 title: "Develop Koonj locally"
 description: "Run the React console and Spring Boot API, test changes, and build deployment packages."
+icon: "laptop-code"
 keywords: ["developer guide", "Maven", "Spring Boot", "Vite", "LocalStack"]
 ---
 
@@ -10,7 +11,7 @@ Use JDK 21, Maven 3.9 or later, Node.js 22.12 or later with npm, and Docker Comp
 
 ## Start the local stack
 
-Build or download and extract the [deployment ZIP](/installation/docker#configure-the-deployment). In its `docker/` directory, copy `.env.example` to `.env`, replace the password placeholders, and keep the local Keycloak URL at `http://localhost:8180`. Allow `http://localhost:5173/*` for the `koonj-ui` client using the [Keycloak configuration steps](/installation/configuration#configure-keycloak).
+Build or download and extract the [deployment ZIP](/installation/docker#get-the-release). In its `docker/` directory, copy `.env.example` to `.env`, replace the password placeholders, and keep the local Keycloak URL at `http://localhost:8180`. Allow `http://localhost:5173/*` for the `koonj-ui` client using the [Keycloak configuration steps](/configuration/identity#set-the-urls).
 
 ```bash
 docker compose up -d --wait postgres keycloak
@@ -63,7 +64,8 @@ To stop the backing services, run `docker compose -f deploy/localstack-s3/docker
 | `koonj-notification-model` | Shared notification entities and repositories. |
 | `koonj-notification-worker` | RabbitMQ relay, delivery routing, SMTP, and webhooks. |
 | `koonj-fuse` | Linux filesystem view and transparent recall client. |
-| `koonj-assembly` | Deployment ZIP with the Docker Compose stack. |
+| `koonj-assembly` | Deployment ZIP with the Docker Compose stack, and the CLI bundle. |
+| `deploy` | Compose files, Dockerfiles, Nginx template, Keycloak realm and theme, LocalStack, Samba, OpenObserve dashboards, and scripts. |
 
 Browse Swagger at `http://localhost:8080/swagger-ui/start` and retrieve OpenAPI JSON at `http://localhost:8080/v3/api-docs`. See the [API guide](/api/overview) for authentication and project scope.
 
@@ -84,10 +86,12 @@ From the source root, run:
 mvn -pl koonj-assembly -am clean package
 ```
 
-Find `koonj-<version>-koonj-deployment.zip` in `koonj-assembly/target/`. Pass `-Ddeployment.version=1.0.0` to override the version in the ZIP name and its top-level directory. Use the archive’s `docker/` directory for cloud deployment. It includes the executable server, worker and FUSE JARs and compiled web assets.
+Find `koonj-<version>-koonj-deployment.zip` and the CLI bundle `koonj-cli-<version>.tar.gz` in `koonj-assembly/target/`. Pass `-Ddeployment.version=1.0.0` to override the version in the ZIP name and its top-level directory. Use the archive’s `docker/` directory for cloud deployment. It includes the executable server, worker and FUSE JARs and compiled web assets. The CLI bundle contains the same Compose stack with every `build:` section replaced by a published `appsthatmatter/koonj-*` image. Use `-Dcli.image.namespace=<namespace>` to point it at another Docker Hub namespace.
 
 ## How releases are built
 
-The CI workflow runs backend tests, builds and tests the web console, and checks the Docker bundle. The CD workflow runs for numeric release tags or a manually supplied version. It builds the ZIP, attaches it and its SHA-256 checksum file to the GitHub release, and publishes version-tagged server, UI, notification worker, and FUSE images to GitHub Container Registry and Docker Hub. The packaged Compose stack builds its services locally from the ZIP.
+The CI workflow runs backend tests, builds and tests the web console, and checks the Docker bundle. The CD workflow runs for numeric release tags or a manually supplied version. It builds the ZIP, attaches it and its SHA-256 checksum file to the GitHub release, and publishes version-tagged server, UI, notification worker, and FUSE images to GitHub Container Registry and Docker Hub. It also publishes the CLI bundle and `manifest.json` that the [koonj CLI](/cli/how-it-works) consumes. The packaged Compose stack in the ZIP builds its services locally.
+
+To work on the CLI itself, see [Develop the koonj CLI](/developers/cli-development).
 
 [View CI and release workflows](https://github.com/atmenterprise/koonj/tree/main/.github/workflows)

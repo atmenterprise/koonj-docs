@@ -1,0 +1,52 @@
+---
+title: "Security checklist"
+description: "Harden a Koonj deployment before you expose it to users."
+keywords: ["security", "hardening", "TLS", "production"]
+icon: "shield-check"
+---
+
+Work through this checklist before you expose a deployment beyond your own machine. For background, see the [security model](/architecture/security).
+
+## Secrets and accounts
+
+- [ ] Replace every `CHANGE_ME` value in `.env` with a strong, unique password.
+- [ ] Restrict `.env` to the deployment owner (`chmod 600`) and keep it out of source control.
+- [ ] Change the Keycloak admin password, and replace or reset the seeded `admin@`, `operator@`, and `viewer@appsthatmatter.uk` accounts.
+- [ ] Delete `~/.koonj/initial-credentials.txt` after you save the passwords (CLI installs).
+- [ ] Decide whether to allow self-registration, and review the **Koonj Administrators** default group that grants `KOONJ_ADMIN` to new accounts.
+
+## Network
+
+- [ ] Serve the console and Keycloak over HTTPS through a reverse proxy.
+- [ ] Keep PostgreSQL bound to `127.0.0.1`, or behind firewall rules.
+- [ ] Keep RabbitMQ, the API, and worker ports on the internal network.
+- [ ] Restrict the Keycloak administration console to an internal network.
+- [ ] Bind SMB only to the intended network with `KOONJ_SMB_BIND`.
+- [ ] Set `KOONJ_CORS_ALLOWED_ORIGINS` to the console origin only.
+
+## Identity
+
+- [ ] Run Keycloak in production mode with a production configuration.
+- [ ] Configure SMTP and email verification in Keycloak for new accounts.
+- [ ] Revoke and reissue MCP tokens after changing a user's identity provider roles.
+
+## Storage
+
+- [ ] Prefer workload identity or customer IAM roles over stored access keys.
+- [ ] If you store access keys, use `aws-kms` or a local wrapping key held in escrow outside the database and its backups.
+- [ ] Override the packaged `KOONJ_STORAGE_ALLOW_INSECURE_ENDPOINTS: "true"` to `"false"` for `koonj-server` and `koonj-transfer-worker` so only HTTPS S3 endpoints are accepted.
+- [ ] In shared deployments, set `KOONJ_AWS_ALLOW_DEFAULT_CHAIN=false` and restrict worker egress to approved storage.
+- [ ] Use dedicated roots, buckets, or prefixes per project, and dedicate archive prefixes to Koonj.
+
+## Database
+
+- [ ] Enable SSL for PostgreSQL connections.
+- [ ] Restrict access to the database, which holds encrypted credentials and notification secrets.
+- [ ] Consider `KOONJ_DDL_AUTO=validate` after the initial schema is created, and apply release migrations yourself.
+- [ ] Back up the Koonj and Keycloak databases, and test restores.
+
+## Logging and integrations
+
+- [ ] Keep tokens, request bodies, and signing headers out of proxy and application logs. Redact the `token` query parameter on the MCP SSE route.
+- [ ] Verify `X-Koonj-Signature` on webhook receivers.
+- [ ] Leave HTTP Basic authentication off unless a legacy script needs it.

@@ -15,41 +15,135 @@
           "anchor": "Koonj source",
           "icon": "github",
           "href": "https://github.com/atmenterprise/koonj"
+        },
+        {
+          "anchor": "koonj CLI source",
+          "icon": "terminal",
+          "href": "https://github.com/atmenterprise/koonj-cli"
+        },
+        {
+          "anchor": "Releases",
+          "icon": "tag",
+          "href": "https://github.com/atmenterprise/koonj/releases"
         }
       ]
     },
-    "groups": [
+    "tabs": [
       {
-        "group": "Getting started",
-        "pages": [
-          "index",
-          "quickstart",
-          "architecture"
+        "tab": "Documentation",
+        "icon": "book",
+        "groups": [
+          {
+            "group": "Getting started",
+            "pages": [
+              "index",
+              "quickstart",
+              "concepts"
+            ]
+          },
+          {
+            "group": "Architecture",
+            "pages": [
+              "architecture",
+              "architecture/transfers",
+              "architecture/security"
+            ]
+          },
+          {
+            "group": "Installation",
+            "pages": [
+              "installation/overview",
+              "installation/cli",
+              "installation/docker",
+              "installation/recall-gateway"
+            ]
+          },
+          {
+            "group": "Configuration",
+            "pages": [
+              "configuration/overview",
+              "configuration/identity",
+              "configuration/storage-authentication",
+              "configuration/transfer-workers",
+              "configuration/notifications",
+              "configuration/observability",
+              "configuration/environment-variables"
+            ]
+          },
+          {
+            "group": "How-to guides",
+            "pages": [
+              "guides/user",
+              "guides/administration",
+              "guides/connect-storage"
+            ]
+          },
+          {
+            "group": "Operations",
+            "pages": [
+              "operations/maintenance",
+              "operations/upgrades",
+              "operations/security-checklist",
+              "operations/troubleshooting"
+            ]
+          },
+          {
+            "group": "Help",
+            "pages": [
+              "faq",
+              "support"
+            ]
+          }
         ]
       },
       {
-        "group": "Use Koonj",
-        "pages": [
-          "guides/user",
-          "guides/administration"
+        "tab": "koonj CLI",
+        "icon": "terminal",
+        "groups": [
+          {
+            "group": "Get started",
+            "pages": [
+              "cli/overview",
+              "cli/commands",
+              "cli/configuration"
+            ]
+          },
+          {
+            "group": "Guides",
+            "pages": [
+              "cli/mount",
+              "cli/automation",
+              "cli/troubleshooting"
+            ]
+          },
+          {
+            "group": "Internals",
+            "pages": [
+              "cli/how-it-works"
+            ]
+          }
         ]
       },
       {
-        "group": "Cloud deployment",
-        "pages": [
-          "installation/docker",
-          "installation/configuration",
-          "installation/operations",
-          "installation/recall-gateway"
-        ]
-      },
-      {
-        "group": "Developers",
-        "pages": [
-          "api/overview",
-          "api/endpoints",
-          "api/mcp",
-          "developers/local-development"
+        "tab": "Developers",
+        "icon": "code",
+        "groups": [
+          {
+            "group": "API",
+            "pages": [
+              "api/overview",
+              "api/endpoints",
+              "api/mcp"
+            ]
+          },
+          {
+            "group": "Contribute",
+            "pages": [
+              "developers/contributing",
+              "developers/local-development",
+              "developers/cli-development"
+            ]
+          }
         ]
       }
     ]
@@ -79,11 +173,37 @@
       "dark": "#18181B"
     }
   },
-  "description": "Use and deploy Koonj to catalog, archive, and recall files across cloud-mounted storage and S3-compatible buckets.",
+  "description": "Catalog, archive, and recall files across mounted storage and S3-compatible object storage. Install with the koonj CLI or Docker Compose.",
   "redirects": [
     {
       "source": "/installation/on-premise",
-      "destination": "/installation/docker"
+      "destination": "/installation/overview"
+    },
+    {
+      "source": "/installation/configuration",
+      "destination": "/configuration/overview"
+    },
+    {
+      "source": "/installation/operations",
+      "destination": "/operations/troubleshooting"
     }
-  ]
+  ],
+  "navbar": {
+    "links": [
+      {
+        "label": "Support",
+        "href": "/support"
+      }
+    ],
+    "primary": {
+      "type": "github",
+      "href": "https://github.com/atmenterprise/koonj"
+    }
+  },
+  "footer": {
+    "socials": {
+      "github": "https://github.com/atmenterprise",
+      "website": "https://www.appsthatmatter.uk"
+    }
+  }
 }

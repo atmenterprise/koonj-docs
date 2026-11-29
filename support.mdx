@@ -1,0 +1,65 @@
+---
+title: "Get support"
+sidebarTitle: "Support"
+description: "Find help, report bugs, request features, and report security issues for Koonj and the koonj CLI."
+icon: "life-ring"
+---
+
+## Self-service
+
+<Columns cols={2}>
+  <Card title="FAQ" icon="circle-question" href="/faq">
+    Answers to common questions.
+  </Card>
+  <Card title="Troubleshooting" icon="stethoscope" href="/operations/troubleshooting">
+    Diagnose sign-in, storage, transfer, and notification problems.
+  </Card>
+  <Card title="CLI troubleshooting" icon="terminal" href="/cli/troubleshooting">
+    Fix installer and Docker problems.
+  </Card>
+  <Card title="Security checklist" icon="shield-check" href="/operations/security-checklist">
+    Harden your deployment.
+  </Card>
+</Columns>
+
+## Report a bug or request a feature
+
+Koonj is developed in the open on GitHub. Search existing issues before opening a new one.
+
+| Project | Issue tracker |
+| --- | --- |
+| Koonj platform (API, console, workers, FUSE, deployment) | [atmenterprise/koonj issues](https://github.com/atmenterprise/koonj/issues) |
+| koonj CLI | [atmenterprise/koonj-cli issues](https://github.com/atmenterprise/koonj-cli/issues) |
+| This documentation | [atmenterprise/koonj-docs issues](https://github.com/atmenterprise/koonj-docs/issues) |
+
+A good bug report includes:
+
+- What you did, what you expected, and what happened.
+- The Koonj release and, if you use it, the CLI version (`koonj --version`).
+- Your platform: operating system, Docker and Compose versions, and storage provider.
+- The output of `koonj doctor --json` and `koonj status --json`, or `docker compose ps`.
+- Relevant log lines from `koonj logs <service>` or `docker compose logs <service>`.
+
+<Warning>
+Remove passwords, tokens, access keys, and internal hostnames from anything you post. The CLI redacts secrets it knows about, but logs from other tools may still contain them.
+</Warning>
+
+For feature requests, describe the use case, the proposed behavior, and any operational impact.
+
+## Report a security vulnerability
+
+Don't open a public issue for a security vulnerability. Report it privately through GitHub's **Report a vulnerability** option on the [koonj repository's Security tab](https://github.com/atmenterprise/koonj/security), or contact [Apps That Matter](https://www.appsthatmatter.uk) directly. Include steps to reproduce and the affected versions.
+
+{/* TODO: Replace with the official security contact once published. */}
+
+## Commercial support
+
+For deployment assistance, custom integrations, or support agreements, contact [Apps That Matter](https://www.appsthatmatter.uk).
+
+## Contribute
+
+Fixes, features, and documentation improvements are welcome. See [Contribute to Koonj](/developers/contributing).
+
+## Release notes
+
+See [Koonj releases](https://github.com/atmenterprise/koonj/releases) and [koonj CLI releases](https://github.com/atmenterprise/koonj-cli/releases) for what changed in each version.

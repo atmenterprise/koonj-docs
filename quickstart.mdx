@@ -1,25 +1,104 @@
 ---
 title: "Archive your first file"
 sidebarTitle: "Quickstart"
-description: "Scan a test directory, archive a copy to S3, and verify a recall."
+description: "Install Koonj, scan a test directory, archive a copy to S3, and verify a recall."
+icon: "rocket"
 ---
 
-You need a Koonj console URL, a project where you can scan and run transfers, a writable test directory mounted on the cloud host, and a writable S3-compatible test bucket. Ask a project administrator to [add both storage connections](/guides/administration#storage-connections) with the **Both** role. If you operate the deployment, start with [Install with Docker](/installation/docker).
+This quickstart takes you from an empty machine to a verified archive and recall. It takes about 15 minutes, most of which is downloading container images.
+
+## Before you begin
+
+You need:
+
+- Docker Desktop (macOS, Windows) or Docker Engine (Linux), version 24 or later with Compose 2.17 or later.
+- At least 4 GB of memory for Docker and about 5 GB of free disk space.
+- A writable S3-compatible test bucket and its access keys, such as an AWS S3 bucket, a MinIO bucket, or a LocalStack bucket.
+
+<Tip>
+If you already have a Koonj console URL and a project with storage connections, skip to [Archive and recall](#archive-and-recall).
+</Tip>
+
+## Install Koonj
+
+<Steps>
+  <Step title="Install the CLI">
+    <CodeGroup>
+    ```bash macOS and Linux
+    curl -fsSL https://github.com/atmenterprise/koonj-cli/releases/latest/download/install.sh | sh
+    ```
+    ```powershell Windows
+    irm https://github.com/atmenterprise/koonj-cli/releases/latest/download/install.ps1 | iex
+    ```
+    </CodeGroup>
+  </Step>
+  <Step title="Check your machine and install">
+    ```bash
+    koonj doctor
+    koonj install
+    ```
+    Accept the defaults. When the install finishes, the CLI shows the new passwords for the `admin@`, `operator@`, and `viewer@appsthatmatter.uk` accounts once and saves them to `~/.koonj/initial-credentials.txt`.
+  </Step>
+  <Step title="Sign in">
+    Run `koonj open` and sign in as `admin@appsthatmatter.uk` with the password from the previous step.
+  </Step>
+</Steps>
 
 <Frame caption="Sign in with the method configured for your workspace.">
   <img src="/images/koonj-screenshots/1-login-page.png" alt="Koonj welcome screen with sign-in and account options" />
 </Frame>
 
+## Register storage
+
+The CLI mounts its data folder (`~/.koonj/data` by default) into Koonj at `/mnt/koonj`.
+
+1. Put a small disposable file, such as `report.txt`, in `~/.koonj/data`.
+2. Open **Management → Storage connections → Add connection**. Add a **Mounted filesystem** connection with the path `/mnt/koonj` and the **Both** role. Click **Test Connection**, then **Save connection**.
+3. Add a second connection for your S3 bucket with the **Both** role. Choose **Encrypted access keys** or another [supported authentication method](/configuration/storage-authentication). Test and save it.
+
+<Note>
+**Encrypted access keys** need a wrapping key on the server, which a new install doesn't configure. For a test install, generate a local key before you add the S3 connection:
+
+```bash
+koonj config set KOONJ_STORAGE_LOCAL_ACTIVE_KEY v1 --no-apply
+koonj config set KOONJ_STORAGE_LOCAL_KEYS "v1:$(openssl rand -base64 32)" --no-apply
+koonj config set KOONJ_STORAGE_KEY_PROVIDER local
+```
+
+Keep a protected copy of the key. Without it, Koonj can't decrypt saved credentials. See [Encrypt credentials](/configuration/storage-authentication#encrypt-credentials-before-storing-them) and [Connect object storage](/guides/connect-storage).
+</Note>
+
+## Archive and recall
+
 <Steps>
   <Step title="Find your test file">
-    Put a small disposable file, such as `report.txt`, in the test directory. Sign in, select your project, and open **Catalog**. Select the mounted test location and click **Scan**. Once the scan finishes in **Activity log**, return to **Catalog** and find the file.
+    Open **Catalog**, select the mounted location, and click **Scan**. When the scan finishes in **Activity log**, return to **Catalog** and find the file.
   </Step>
   <Step title="Copy it to the archive">
     Select the file and click **Archive to S3**. Choose the test bucket, **Copy**, and the `STANDARD` storage class. Click **Submit archive**. In **Activity log**, open the job and confirm that the file was copied. **Copy** leaves the source file in place.
   </Step>
+  <Step title="Check the lineage">
+    In **Catalog**, open the file's **Metadata inspector** and select **Lineage**. Confirm that the source and destination SHA-256 checksums match.
+  </Step>
   <Step title="Recall and verify the file">
-    Select the archived file in **Catalog** and click **Recall to Source**. Choose the test destination and check the path. Recall can replace the file at that path. Leave **Remove the S3 copy after restoring** unchecked. Submit the job, confirm it completed in **Activity log**, and compare the restored contents with the original.
+    Select the archived file and click **Recall to Source**. Choose the test destination and check the path. Recall can replace the file at that path. Leave **Remove the S3 copy after restoring** unchecked. Submit the job, confirm it completed in **Activity log**, and compare the restored contents with the original.
   </Step>
 </Steps>
 
-[Explore the console guide](/guides/user) for transfer history, checksums, and what to do when a job fails.
+
+## Next steps
+
+<Columns cols={2}>
+  <Card title="Use the console" icon="book-open" href="/guides/user">
+    Learn transfer history, metadata, bulk actions, and job controls.
+  </Card>
+  <Card title="Set up transparent recall" icon="hard-drive" href="/installation/recall-gateway">
+    Open archived files from a native file manager.
+  </Card>
+  <Card title="Manage your install" icon="terminal" href="/cli/commands">
+    Start, stop, upgrade, and back up Koonj with the CLI.
+  </Card>
+  <Card title="Deploy to production" icon="cloud" href="/installation/docker">
+    Run Koonj on a cloud host with HTTPS and workload identity.
+  </Card>
+</Columns>

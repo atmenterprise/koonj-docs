@@ -1,49 +1,99 @@
 ---
 title: "Use the Koonj console"
-description: "Work in projects, browse the catalog, run transfers, and track your activity."
-keywords: ["user guide", "catalog", "metadata", "archive", "recall"]
+description: "Work in projects, browse the catalog, edit metadata, run transfers, and track your activity."
+keywords: ["user guide", "catalog", "metadata", "archive", "recall", "lineage"]
+icon: "book-open"
 ---
 
 ## Sign in and choose a project
 
-Use **Sign In** on the welcome screen. If registration is enabled, you can use **Create Account** and wait for an administrator to assign a Koonj role. Sign out and back in after a role change to refresh your access. Use the project selector in the top bar if you belong to multiple projects.
+Use **Sign In** on the welcome screen, or **Continue with Google** or **Continue with GitHub** if your administrator has enabled them. If registration is enabled, you can use **Create Account**. Accounts without a Koonj role see **Workspace access pending** until an administrator assigns one. Sign out and back in after a role change to refresh your access.
 
-**Home** gives you an overview and quick access to favorites. **Catalog** shows the selected project's files. **Activity log** shows jobs you started in that project. The available pages and actions depend on your [permissions](/guides/administration#manage-projects-and-permissions).
+Use the project selector in the top bar to switch projects. The available pages and actions depend on your [permissions](/architecture/security#authorization).
 
-## Browse and inspect files
+| Page | What it's for |
+| --- | --- |
+| **Home** | Overview, recent jobs, active transfers, and **Quick access** to starred files |
+| **Catalog** | Browse, inspect, and move files in the current project |
+| **Activity log** | Jobs you started in this project |
+| **Storage status** | Connectivity, usage, and capacity per location |
+| **Management** | Storage connections, scans, and file temperature policies |
+| **Projects** | Members and email invitations |
+| **Integration** | Notifications, alerts, API, and MCP access |
+| **Administration** | Permissions, telemetry, and observability |
+
+Press **⌘K** or **Ctrl+K** to search files, metadata, and workspace pages.
+
+## Browse the catalog
+
 
 1. Open **Catalog** and select a mounted location or an S3 bucket under **Storage locations**.
-2. Browse the folder tree or use the breadcrumbs. If your permissions allow it, click **Scan** to refresh that location's catalog and follow progress in **Activity log**.
-3. Open a file or use **View metadata** to inspect its storage state, attributes, checksum where available, and lineage. Use **Edit metadata** on a supported selection to update annotations or tags if you have permission.
-4. Use the star control to add a file or folder to **Quick access** on **Home**. Use lineage to see recorded transfers and the folder checksum report when you need CSV output.
+2. Browse the folder tree or use the breadcrumbs. The header shows the folder's total size, file count, and folder count.
+3. If your permissions allow it, click **Scan** to refresh the location and follow progress in **Activity log**.
+4. Sort by **Name**, **Size**, **Storage state**, **Temperature**, **Modified**, **Integrity**, or **Tags**.
+5. Click the star to add a file or folder to **Quick access** on **Home**.
 
-Review the selected scope before applying a bulk action. The catalog-wide selection can include items on other pages and within subfolders.
+Review the selected scope before you apply a bulk action. The catalog-wide selection can include items on other pages and in subfolders.
 
-In the **Metadata inspector**, use **Lineage** to trace transfers and compare source and destination SHA-256 checksums when available. Use **Properties** to add tags or name-value pairs, then click **Save metadata**.
+## Inspect a file
+
+Open a file, or use the info icon, to open the **Metadata inspector**:
+
+- **Metadata** shows storage state, physical attributes, and the checksum where available.
+- **Lineage** lists every recorded transfer, newest first, with the source, destination, job ID, and SHA-256 checksums for both sides. A **Verified** badge means the checksums match.
+- **Properties** holds tags and name-value pairs. Edit them and click **Save metadata**.
+
+
+
+To edit several items at once, select them and click **Edit metadata**. To export checksums for a folder, download its checksum report as CSV from lineage.
 
 ## Archive to S3
 
-1. From a mounted location in **Catalog**, select eligible files or folders and click **Archive to S3**.
-2. Choose the **Destination** and **Storage class**. Use **Copy** to keep the original file on disk. With purge permission, use **Purge** to replace a verified source file with a symbolic link and free its data blocks.
-3. Click **Submit archive**, then open the job in **Activity log** and check the per-file results.
+1. In a mounted location, select eligible files or folders and click **Archive to S3**.
+2. Choose the **Destination** bucket.
+3. Choose an **Archive mode**:
+   - **Copy** keeps the original files and stores a copy in S3.
+   - **Purge** moves files to S3, frees source disk space, and leaves lightweight links behind. Requires purge permission.
+4. Choose a **Storage class**, such as `STANDARD`.
+5. Click **Submit archive**, then open the job in **Activity log** and check the per-file results.
 
-For file-manager access to purge links, set up the [transparent recall gateway](/installation/recall-gateway).
+
+<Tip>
+With **Purge**, users can still open files from a file manager through the [transparent recall gateway](/installation/recall-gateway).
+</Tip>
 
 ## Recall to mounted storage
 
 1. Select an eligible archived file or folder and click **Recall to Source**.
 2. If prompted, choose the **Archive source**. Each recall job uses one archive source.
 3. Choose the mounted **Destination** and check the destination path. A recall can replace a file at that path.
-4. Leave **Remove the S3 copy after restoring** unchecked to retain the object, or select it to remove the S3 copy after a verified restore. Click **Submit recall** and check the job result.
+4. Leave **Remove the S3 copy after restoring** unchecked to keep the object, or select it to delete the S3 copy after a verified restore.
+5. Click **Submit recall** and check the job result.
 
-## Track jobs and notifications
+For objects in Glacier Flexible Retrieval or Deep Archive, the provider must restore the object before Koonj can read it. Wait for the restore, then retry.
 
-Open a row in **Activity log** for progress, events, and per-file outcomes. Available controls include **Pause**, **Resume**, **Stop**, and **Restart**, depending on job state and your permissions. Pause and stop take effect at the next safe checkpoint.
+## Track jobs
 
-Open **Storage status** to inspect connectivity and capacity for the current project if granted access. In the profile menu, open **Settings → Email notifications** to change job email preferences, mute categories, or snooze delivery. Job email requires a verified sign-in address.
+Open a row in **Activity log** to see progress, events, and per-file outcomes. Depending on job state and your permissions, use **Pause**, **Resume**, **Stop**, and **Restart**. Pause and stop take effect at the next safe checkpoint, after active files finish.
+
+| Problem | What to do |
+| --- | --- |
+| Job failed or partially failed | Open its per-file results and fix the cause before you retry. |
+| Submission rejected because paths are in use | Another job reserved overlapping paths. Wait for it to finish or pause. |
+| Recall of a cold object failed | Wait for the provider restore, then retry. |
+
+## Check storage
+
+Open **Storage status** to see connectivity, cataloged usage, and capacity for each location in the current project.
 
 <Frame caption="Storage status compares cataloged usage and shows whether each connection is reachable.">
   <img src="/images/koonj-screenshots/10-storage-status-view.png" alt="Storage status with mounted and object storage totals and per-location connectivity" />
 </Frame>
 
-If a job fails, open its per-file results before retrying. For a cold S3 object, wait for the provider restore before retrying the recall. If two jobs select overlapping paths, wait for the first job to release them.
+## Manage email notifications
+
+From the profile menu, open **Settings → Email notifications** to turn job email on or off, mute categories, or snooze delivery. Job email goes to your verified sign-in address.
+
+## Create API and MCP tokens
+
+To connect an AI assistant to this project, open **Integration → MCP & AI Assistant**. See [Connect an MCP client](/api/mcp).

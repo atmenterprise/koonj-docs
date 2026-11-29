@@ -1,0 +1,113 @@
+---
+title: "Logging and observability"
+description: "Set log levels and log files, and send logs, metrics, and traces to OpenObserve with built-in dashboards."
+keywords: ["logging", "OpenObserve", "OTLP", "metrics", "traces", "dashboards"]
+icon: "chart-line"
+---
+
+## Server logs
+
+The API and transfer workers log to the console at `INFO`. Request logs use route templates and status codes, and scan and transfer logs include job IDs.
+
+| Setting | Default | Purpose |
+| --- | --- | --- |
+| `KOONJ_LOG_LEVEL` | `INFO` | `DEBUG` for diagnostics, `TRACE` for detail events such as batch progress |
+| `KOONJ_LOG_FILE` | empty | Rolling log file for the API |
+| `KOONJ_TRANSFER_WORKER_LOG_FILE` | empty | Rolling log file for the transfer worker (Docker) |
+
+Use container paths on a writable mounted directory for log files. Give each replica its own file so rotation is safe.
+
+```bash
+docker compose logs -f koonj-server koonj-transfer-worker
+```
+
+With the CLI, use `koonj logs -f koonj-server` and `koonj config set KOONJ_LOG_LEVEL DEBUG`.
+
+## Enable OpenObserve
+
+The standard stack leaves telemetry export off. The `docker-compose.otel.yml` overlay adds OpenObserve and turns on log, metric, and trace export over OTLP/HTTP.
+
+<Tabs>
+  <Tab title="koonj CLI">
+    ```bash
+    koonj config set observability.rootEmail ops@example.com --no-apply
+    koonj config set observability.enabled true
+    ```
+    The CLI generates the OpenObserve password and authorization header and adds the overlay. OpenObserve is served at `http://localhost:5080/web`.
+  </Tab>
+  <Tab title="Docker Compose">
+    Set these values in `.env`:
+
+    ```properties
+    OPENOBSERVE_ROOT_EMAIL=monitoring@example.com
+    OPENOBSERVE_ROOT_PASSWORD='<password>'
+    OPENOBSERVE_AUTHORIZATION='Basic <base64(email:password)>'
+    KOONJ_OPENOBSERVE_URL=http://localhost:5080/web
+    ```
+
+    Encode the ingestion credentials:
+
+    ```bash
+    printf '%s' 'monitoring@example.com:<password>' | base64 | tr -d '\r\n'
+    ```
+
+    Start the stack with both files, and use the same pair in every later Compose command:
+
+    ```bash
+    docker compose -f docker-compose.yml -f docker-compose.otel.yml up -d --build --wait
+    curl -fsS http://127.0.0.1:5080/healthz
+    ```
+  </Tab>
+</Tabs>
+
+For remote browsers, set `KOONJ_OPENOBSERVE_URL` to a reachable URL. Set `KOONJ_OPENOBSERVE_ORGANIZATION` if you ingest into an organization other than `default`.
+
+## Dashboards
+
+Open **Administration → Observability → Open dashboards**. On startup, Koonj imports these dashboards into the organization's default folder:
+
+| Dashboard | Shows |
+| --- | --- |
+| **Koonj \| API and JVM** | Request rate, 5xx percentage, p95 latency, JVM heap and CPU, database connection waiters |
+| **Koonj \| Transfer Jobs and Traces** | Execution outcomes, p95 job duration, queue pressure, and trace IDs for recent failed jobs |
+| **Koonj \| Server Logs** | Volume by severity, errors grouped by logger, recent warnings and errors |
+
+Startup imports missing dashboards and keeps ones you've edited. If the OTLP credentials can only ingest, set `KOONJ_OPENOBSERVE_DASHBOARDS_AUTHORIZATION` to a credential that can list and create dashboards.
+
+## Find telemetry
+
+Run a scan or transfer, then in OpenObserve:
+
+- **Traces:** look for the `koonj.job.execution` span and its `operation` and `outcome` attributes.
+- **Metrics:** job execution count and duration. Allow a minute for the first export.
+- **Logs:** the `koonj_server` stream. Search for a job ID to follow its activity.
+
+## Send telemetry to an existing OpenObserve
+
+For a deployment outside the packaged overlay, set the full endpoints for your organization:
+
+```properties
+KOONJ_OPENOBSERVE_URL=https://observe.example.com/web
+KOONJ_OPENOBSERVE_ORGANIZATION=default
+KOONJ_OPENOBSERVE_DASHBOARDS_ENDPOINT=https://observe.example.com/api/default/dashboards
+KOONJ_OTLP_LOGS_ENDPOINT=https://observe.example.com/api/default/v1/logs
+MANAGEMENT_OTLP_METRICS_EXPORT_ENABLED=true
+MANAGEMENT_OTLP_METRICS_EXPORT_URL=https://observe.example.com/api/default/v1/metrics
+MANAGEMENT_OTLP_TRACING_EXPORT_ENABLED=true
+MANAGEMENT_OTLP_TRACING_ENDPOINT=https://observe.example.com/api/default/v1/traces
+MANAGEMENT_TRACING_SAMPLING_PROBABILITY=1.0
+OPENOBSERVE_AUTHORIZATION="Basic <base64(email:password)>"
+```
+
+## Health checks
+
+| Check | Command |
+| --- | --- |
+| API health through the console proxy | `curl -fsS http://localhost/actuator/health` |
+| API health on the server port | `curl -fsS http://localhost:8080/actuator/health` |
+| Container health | `docker compose ps` |
+| Whole stack (CLI) | `koonj status` |
+
+## Transfer metrics
+
+Watch `koonj.transfer.jobs.pending`, `koonj.transfer.jobs.oldest.pending.seconds`, and `koonj.transfer.attempts.stalled`. See [Transfers and workers](/architecture/transfers#monitor-the-queue).

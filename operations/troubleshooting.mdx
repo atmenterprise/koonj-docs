@@ -1,0 +1,71 @@
+---
+title: "Troubleshooting"
+description: "Diagnose and fix common problems with sign-in, storage, transfers, notifications, and the Docker stack."
+keywords: ["troubleshooting", "errors", "401", "403", "unhealthy"]
+icon: "stethoscope"
+---
+
+Start with the health of the stack:
+
+```bash
+koonj doctor && koonj status     # CLI installs
+docker compose ps                # Compose deployments
+```
+
+Then read the logs of the affected service. See [Read logs](/operations/maintenance#read-logs). For CLI-specific errors, see [CLI troubleshooting](/cli/troubleshooting).
+
+## Services
+
+| Symptom | What to check |
+| --- | --- |
+| A service is unhealthy | `docker compose logs <service>` and `docker inspect --format='{{json .State.Health}}' <container>`. Check that Docker has enough memory. |
+| Compose says `koonj-server` has neither an image nor a build context | Run Compose from the extracted `docker/` directory, and list `docker-compose.yml` before `docker-compose.otel.yml`. |
+| Logs mention `otel-collector` or `TEMPO_ENDPOINT` | Use the current deployment ZIP and rebuild with `up --build`. |
+| The database refuses connections | Check that PostgreSQL is running, `KOONJ_DB_URL`, and the user's `CONNECT` and `CREATE` privileges. |
+| Services fail after changing a password in `.env` | PostgreSQL, Keycloak, and RabbitMQ keep their original passwords in their volumes. Restore the original values. |
+| The console shows a blank page | Open the browser console. A Keycloak URL mismatch is the most common cause. |
+
+## Sign-in and access
+
+| Symptom | What to check |
+| --- | --- |
+| Sign-in loops, or the API returns `401` | Compare `KOONJ_KEYCLOAK_EXTERNAL_URL` with the realm issuer the browser sees, and check the `koonj-ui` redirect URIs and the token's `koonj-server` audience. Make sure the API can reach the signing keys and that clocks agree. |
+| Keycloak rejects the redirect URI | The realm was imported with a different `KOONJ_PUBLIC_UI_URL`. Update the `koonj-ui` client's redirect URIs in Keycloak. |
+| **Workspace access pending** after sign-in | Assign a Koonj realm role, then sign out and back in. |
+| API returns `403` | Check the user's realm roles, effective permissions in **Administration → Permissions**, project membership, and job ownership. |
+| API returns `404` for a resource that exists | It belongs to a different project. Check the `X-Koonj-Project` header. |
+
+## Storage and transfers
+
+| Symptom | What to check |
+| --- | --- |
+| A scan can't see files | Use a path visible inside the API and worker containers, such as `/mnt/koonj/...`. Check filesystem permissions and the connection test. |
+| **Save connection** stays disabled | Run **Test Connection** first. A successful test enables saving. |
+| Encrypted access keys can't be saved | Configure `KOONJ_STORAGE_KEY_PROVIDER` and its keys on the API and workers. |
+| A custom S3 endpoint is rejected | Use HTTPS, or allow HTTP for isolated development with `KOONJ_STORAGE_ALLOW_INSECURE_ENDPOINTS=true`. |
+| A job is rejected with `409` | Another job holds overlapping paths. Wait for it to finish or pause. |
+| Large archives fail with `Could not communicate with the S3 endpoint` | Look for `Acquire operation took longer than ...` and raise `KOONJ_S3_CONNECTION_ACQUIRE_TIMEOUT`, or lower `KOONJ_S3_MAX_CONNECTIONS` for slow endpoints. |
+| A recall is waiting | Cold S3 objects need a provider restore. Check the job or gateway logs for the estimate. |
+| A job is stuck running after a worker crash | See [Recover a stalled job](/architecture/transfers#recover-a-stalled-job). |
+| Jobs queue while workers are idle | Check `KOONJ_TRANSFER_MOUNT_POOLS` routing, the worker pool, and endpoint limits. |
+
+## Notifications
+
+| Symptom | What to check |
+| --- | --- |
+| A notification is missing | Run the channel test, then check rule filters, delivery history, worker logs, and RabbitMQ connectivity. |
+| Job email isn't sent | The user needs a verified sign-in address and email enabled in **Settings → Email notifications**. Jobs created before then have no recipient. |
+| Duplicate email | A retry after an interrupted SMTP exchange can resend a message the relay already accepted. |
+| Invitations have the wrong link | Set `KOONJ_PUBLIC_UI_URL` on the notification worker. |
+
+## Observability
+
+| Symptom | What to check |
+| --- | --- |
+| OpenObserve returns HTTP `401` | `OPENOBSERVE_AUTHORIZATION` must be `Basic ` followed by Base64 of `email:password`. Recreate `koonj-server` with both Compose files. |
+| No metrics | Allow a minute for the first export, and run a scan or transfer. |
+| Dashboards are missing | Set `KOONJ_OPENOBSERVE_DASHBOARDS_AUTHORIZATION` to a credential that can create dashboards. |
+
+## Get more help
+
+If you're still stuck, collect the output of `koonj doctor --json` or `docker compose ps`, and the relevant log lines with secrets removed, and [contact support](/support).

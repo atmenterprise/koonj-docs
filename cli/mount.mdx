@@ -1,0 +1,60 @@
+---
+title: "Mount the catalog"
+description: "Mount the Koonj catalog as a drive or folder on Windows, macOS, or Linux with koonj mount."
+icon: "folder-open"
+---
+
+`koonj mount` mounts your Koonj catalog on this computer through Koonj's host FUSE agent. Archived files appear at their original size and are recalled when you open them.
+
+## Requirements
+
+| Platform | Needs | Default mount point |
+| --- | --- | --- |
+| Windows | Java 21 or later, and [WinFsp](https://winfsp.dev/rel/) | Drive `K:` |
+| macOS | Java 21 or later, and [macFUSE](https://osxfuse.github.io) (allow its system extension when asked) | `~/Koonj` |
+| Linux | Java 21 or later, and `fuse3` with `/dev/fuse` | `~/Koonj` |
+
+Koonj must be installed and running.
+
+## Mount
+
+```bash
+koonj mount
+koonj mount --mount-point ~/Archive     # macOS and Linux
+koonj mount --mount-point L:\           # Windows
+```
+
+The CLI:
+
+1. Checks Java and the FUSE driver.
+2. Copies the FUSE agent from the `koonj-fuse` image that matches your installed version into `~/.koonj/deployment/lib`. Nothing runs inside the container.
+3. Gets the agent's Keycloak credentials, so the agent signs in without a prompt.
+4. Checks the mount point. On Windows, the drive letter must be free. On macOS and Linux, the folder must be empty.
+5. Runs the agent with the bundle's host script.
+
+Leave the command running. Press **Ctrl-C** to unmount.
+
+## Server-side gateway on Linux
+
+On a Linux host, you can instead run the FUSE gateway, and optionally an SMB share, as containers next to Koonj. Other computers then connect over SMB without installing anything.
+
+```bash
+koonj config set fuse.enabled true
+koonj config set fuse.smb true
+```
+
+See [Set up transparent recall](/installation/recall-gateway) for how the gateway works and how clients connect.
+
+## Troubleshooting
+
+| Message | What to do |
+| --- | --- |
+| Java is not installed or not on PATH | Install Java 21 or later, for example [Eclipse Temurin](https://adoptium.net). |
+| Java is too old | Install Java 21 or later. |
+| WinFsp is not installed | Install it from [winfsp.dev](https://winfsp.dev/rel/), then run `koonj mount` again. |
+| macFUSE is not installed | Install macFUSE and allow its system extension, then try again. |
+| `/dev/fuse` is missing | Install `fuse3` and run `sudo modprobe fuse`. |
+| The drive is already in use | Choose a free letter with `--mount-point`. |
+| The folder isn't empty | FUSE would hide its contents. Choose an empty folder with `--mount-point`. |
+
+Opening a file in a cold S3 storage class returns an error until the provider restore completes. Try again later.
