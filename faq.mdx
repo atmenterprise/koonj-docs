@@ -60,7 +60,7 @@ icon: "circle-question"
     Install the [koonj CLI](/installation/cli) and run `koonj install`. Docker is the only prerequisite.
   </Accordion>
   <Accordion title="Should I use the CLI or Docker Compose?">
-    Use the CLI for a laptop or single server over HTTP. Use the [Docker Compose deployment](/installation/docker) when you need TLS, public hostnames, cloud workload identity, or full control. See [Choose an installation method](/installation/overview).
+    Use the CLI for a laptop or single server, over HTTP or HTTPS. Use the [Docker Compose deployment](/installation/docker) when you need cloud workload identity or full control. See [Choose an installation method](/installation/overview).
   </Accordion>
   <Accordion title="Does Koonj run on Apple Silicon or ARM servers?">
     Yes. The Koonj images are published for `linux/amd64` and `linux/arm64`. Only the Samba image used by the Linux `smb` profile is amd64-only.
@@ -72,7 +72,7 @@ icon: "circle-question"
     The supported deployments use Docker Compose. Developers can run the API and console from source; see [Develop Koonj locally](/developers/local-development).
   </Accordion>
   <Accordion title="Does the CLI support HTTPS?">
-    No. The CLI serves plain HTTP. Put a TLS reverse proxy in front and set `publicUrls.ui` and `publicUrls.keycloak`, or use the Docker Compose deployment, which can [serve HTTPS with your certificates](/configuration/https).
+    Yes, with a certificate you provide. Releases later than 0.1.0 can set up HTTPS for the console, API, and Keycloak. See [Serve Koonj over HTTPS with the CLI](/cli/https). You can also use [your own TLS proxy](/cli/configuration#reverse-proxy-urls).
   </Accordion>
   <Accordion title="Can I run two Koonj installs on one machine?">
     Yes. Set a different `KOONJ_HOME` and `KOONJ_PROJECT_NAME` for each install, and use different ports.

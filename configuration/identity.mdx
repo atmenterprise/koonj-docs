@@ -25,7 +25,7 @@ Koonj uses Keycloak for sign-in. The deployment imports the `koonj` realm from `
 </Steps>
 
 <Warning>
-Keycloak skips the import when the realm already exists. Changing `KOONJ_PUBLIC_UI_URL` later doesn't update an installed realm. Update **Valid redirect URIs** and **Valid post logout redirect URIs** on the `koonj-ui` client in the Keycloak Admin Console instead. The koonj CLI does this for you when you change `host`, `ports.ui`, or `publicUrls.ui`. See [Move an existing installation to HTTPS](/configuration/https#move-an-existing-installation-to-https).
+Keycloak skips the import when the realm already exists. Changing `KOONJ_PUBLIC_UI_URL` later doesn't update an installed realm. Update **Valid redirect URIs** and **Valid post logout redirect URIs** on the `koonj-ui` client in the Keycloak Admin Console instead. The koonj CLI does this for you when you change `host`, `publicUrls.ui`, `tls.mode`, or a console port while Koonj is running. See [Move an existing installation to HTTPS](/configuration/https#move-an-existing-installation-to-https).
 </Warning>
 
 ## Realm contents

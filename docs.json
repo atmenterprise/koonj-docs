@@ -95,6 +95,7 @@
           {
             "group": "Guides",
             "pages": [
+              "cli/https",
               "cli/mount",
               "cli/automation",
               "cli/troubleshooting"

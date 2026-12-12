@@ -23,6 +23,7 @@ The CLI recognizes common Docker failures and tells you what to do:
 | Docker Hub pull rate limit | Sign in with `docker login`, or wait. |
 | An image or release isn't published | Check the version, or choose another with `--release`. |
 | No network, a full disk, or a data folder Docker Desktop can't access | Follow the setting or command the CLI suggests. |
+| A certificate is missing, expired, or doesn't match its key | Fix the file the CLI names. See [Troubleshoot HTTPS](/cli/https#troubleshoot). |
 | Koonj data from another install exists | `install` stops before changing anything. Keep that data, install alongside it with `KOONJ_PROJECT_NAME=koonj2`, or remove it. |
 | A release is newer than this CLI supports | Update the CLI by running the install script again. |
 
@@ -32,6 +33,7 @@ The CLI shows the error lines from the service's log and explains common causes:
 
 - **Passwords don't match an existing database volume.** This happens when `.env` was replaced but the volumes remain. Restore the original `.env`, or remove the volumes with `koonj uninstall --purge` if you don't need the data.
 - **Out of memory.** Give Docker at least 4 GB, or 6 GB or more.
+- **Keycloak or the console can't use its certificate.** Run `koonj doctor`. On Linux, check that [Keycloak can read the key](/cli/https#turn-on-https).
 - **A dependency is down.** Check PostgreSQL, Keycloak, and RabbitMQ first.
 
 For the full log, run:

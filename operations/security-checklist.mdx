@@ -17,7 +17,7 @@ Work through this checklist before you expose a deployment beyond your own machi
 
 ## Network
 
-- [ ] Serve the console and Keycloak over [HTTPS](/configuration/https), with `KOONJ_TLS_MODE=redirect` or your own TLS proxy.
+- [ ] Serve the console and Keycloak over [HTTPS](/configuration/https), with `KOONJ_TLS_MODE=redirect` or your own TLS proxy. With the CLI, set [`tls.mode`](/cli/https) to `redirect`.
 - [ ] Restrict access to private key files, and plan certificate renewal before they expire.
 - [ ] Behind a proxy, list only its addresses in `KOONJ_TRUSTED_PROXIES`.
 - [ ] Keep PostgreSQL bound to `127.0.0.1`, or behind firewall rules.

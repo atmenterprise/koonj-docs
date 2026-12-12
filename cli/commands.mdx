@@ -32,7 +32,7 @@ Run `koonj --help` for every option, or `koonj` on its own to list the commands 
 koonj doctor [--json]
 ```
 
-Checks the Docker and Compose versions, Docker memory, disk space, free ports, and the data folder. On Windows it also checks for Linux containers mode, and on Linux it checks FUSE support when the gateway is enabled. After an install, it uses the installed configuration. Exits `1` if any check fails.
+Checks the Docker and Compose versions, Docker memory, disk space, free ports, the data folder, and any certificates you configured. On Windows it also checks for Linux containers mode, and on Linux it checks FUSE support when the gateway is enabled. After an install, it uses the installed configuration. Exits `1` if any check fails.
 
 ## install
 
@@ -48,6 +48,9 @@ Runs the interactive wizard, or installs without questions with `--yes` or `--co
 | `--config <file>` | Read install settings from a JSON file. Flags take precedence. |
 | `--host <name>` | Hostname or IP address browsers use (default `localhost`) |
 | `--ui-port <port>` | Console port (default `80`, or a free alternative) |
+| `--tls <mode>` | `http` (default), `both`, or `redirect`. See [HTTPS](/cli/https). |
+| `--tls-cert-dir <path>` | Folder with `tls.crt` and `tls.key`. On its own, it turns on `redirect` mode. |
+| `--https-port <port>` | Console HTTPS port (default `443`) |
 | `--data-dir <path>` | Folder Koonj catalogs files from (default `~/.koonj/data`) |
 | `--openobserve <email>` | Include OpenObserve, with this admin email |
 | `--release <version>` | Koonj release to install (default latest supported) |
@@ -57,6 +60,7 @@ The installer checks the machine, downloads and verifies the release, writes the
 
 ```bash
 koonj install --yes --host koonj.lan --ui-port 8080 --data-dir /srv/koonj/data
+koonj install --yes --host koonj.example.com --tls-cert-dir /srv/koonj/certs
 ```
 
 ## start, stop, restart
@@ -147,7 +151,7 @@ Backs up, merges `.env` with the new release's template, pulls images, and resta
 koonj backup
 ```
 
-Writes `~/.koonj/backups/koonj-backup-<time>.tar.gz`, with dumps of the Koonj and Keycloak databases, `.env`, and `koonj.json`. The file contains secrets and is readable only by you.
+Writes `~/.koonj/backups/koonj-backup-<time>.tar.gz`, with dumps of the Koonj and Keycloak databases, `.env`, and `koonj.json`. The file contains secrets and is readable only by you. It doesn't include TLS certificates or keys.
 
 ## restore
 

@@ -20,6 +20,8 @@ The upgrade:
 4. Pulls the new images and restarts the stack.
 5. Offers to roll back to the previous files and configuration if the new release doesn't start.
 
+An upgraded install keeps its HTTP or HTTPS settings. Certificates stay where they are, because the CLI reads them from the folder you set. To turn on HTTPS after an upgrade, see [HTTPS with the CLI](/cli/https).
+
 Each CLI version supports a range of Koonj releases. If a release is newer than that range, update the CLI first by running the install script again. Use `--force` to re-apply the current release and `--allow-downgrade` to move to an older one.
 
 ## Upgrade a Docker Compose deployment

@@ -32,20 +32,30 @@ koonj install --yes --config koonj.json
 }
 ```
 
-Use `localhost` for a laptop install: every port stays on this machine. With a hostname or IP address, other machines on the network can reach the console and Keycloak, but browsers on them can sign in only over HTTPS, through [your own TLS proxy](#reverse-proxy-urls). PostgreSQL is always bound to this machine only.
+Use `localhost` for a laptop install: every port stays on this machine. With a hostname or IP address, other machines on the network can reach the console and Keycloak, but browsers on them can sign in only over HTTPS. [Turn on HTTPS](/cli/https), or use [your own TLS proxy](#reverse-proxy-urls). PostgreSQL is always bound to this machine only.
 
 ## Settings
 
 | Setting | Type | Default | Description |
 | --- | --- | --- | --- |
 | `host` | string | `localhost` | Hostname or IPv4 address browsers use, without a scheme or port |
-| `scheme` | string | `http` | `http` or `https` |
+| `scheme` | string | `http` | Scheme of the console URL behind a TLS proxy: `http` or `https`. To have Koonj serve HTTPS, use `tls.mode`. |
 | `ports.ui` | number | `80` | Console port |
 | `ports.keycloak` | number | `8180` | Keycloak port |
 | `ports.postgres` | number | `5432` | PostgreSQL port, bound to `127.0.0.1` |
 | `ports.openobserve` | number | `5080` | OpenObserve port |
-| `publicUrls.ui` | string | — | Console URL behind a reverse proxy |
-| `publicUrls.keycloak` | string | — | Keycloak URL behind a reverse proxy |
+| `ports.uiHttps` | number | `443` | Console HTTPS port |
+| `ports.keycloakHttps` | number | `8543` | Keycloak HTTPS port |
+| `publicUrls.ui` | string | — | Console URL, if it differs from `host` and the port |
+| `publicUrls.keycloak` | string | — | Keycloak URL, if it differs from `host` and the port |
+| `tls.mode` | string | `http` | `http`, `both`, or `redirect` |
+| `tls.certDir` | path | — | Folder with the HTTPS certificate and key. Required for `both` and `redirect`. |
+| `tls.certFile` | string | `tls.crt` | Certificate file in `tls.certDir` |
+| `tls.keyFile` | string | `tls.key` | Private key file in `tls.certDir` |
+| `tls.keycloakCertFile`, `tls.keycloakKeyFile` | string | — | Separate certificate and key for Keycloak, in `tls.certDir`. Used once both are set. |
+| `tls.hstsMaxAge` | number | `0` | HSTS lifetime in seconds, in `redirect` mode only |
+| `tls.caBundle` | path | — | PEM file of private CAs to trust |
+| `tls.internalDir` | path | — | Folder with certificates for PostgreSQL and RabbitMQ |
 | `dataDir` | path | `~/.koonj/data` | Host folder mounted into Koonj at `/mnt/koonj` |
 | `observability.enabled` | boolean | `false` | Run OpenObserve for logs, metrics, and traces |
 | `observability.rootEmail` | email | — | OpenObserve admin email. Required when observability is on. |
@@ -59,7 +69,18 @@ Use `localhost` for a laptop install: every port stays on this machine. With a h
 | `fuse.smb` | boolean | `false` | SMB gateway on top of FUSE. Linux only; needs `fuse.enabled`. |
 | `fuse.mountPoint` | path | `/srv/koonj/share` | Host path the FUSE gateway mounts |
 
-Every port must be different.
+Every port must be different. The HTTPS ports count only when `tls.mode` is `both` or `redirect`. `koonj.json` stores certificate paths, never keys.
+
+The `ports.uiHttps`, `ports.keycloakHttps`, and `tls.*` settings need a koonj CLI release later than 0.1.0. See [HTTPS](/cli/https) for how to use them.
+
+To install with HTTPS from a file, add a `tls` section:
+
+```json koonj.json
+{
+  "host": "koonj.example.com",
+  "tls": { "mode": "redirect", "certDir": "/srv/koonj/certs" }
+}
+```
 
 ## View settings
 
@@ -94,7 +115,7 @@ You can also set any `.env` key the CLI doesn't manage, such as `KOONJ_TRANSFER_
 ### What you can't change with config set
 
 - **Database, Keycloak, and RabbitMQ passwords.** Those services keep their passwords in their data volumes, so changing `.env` alone would lock Koonj out.
-- **Values the CLI derives**, such as `KOONJ_PUBLIC_UI_URL`, `KOONJ_CORS_ALLOWED_ORIGINS`, ports, bind addresses, and `KOONJ_AGENT_CLIENT_SECRET`. The CLI points you to the setting they come from.
+- **Values the CLI derives**, such as `KOONJ_PUBLIC_UI_URL`, `KOONJ_CORS_ALLOWED_ORIGINS`, `KOONJ_TLS_MODE`, ports, bind addresses, and `KOONJ_AGENT_CLIENT_SECRET`. The CLI points you to the setting they come from.
 - **FUSE and SMB gateways on macOS or Windows.** They need a Linux Docker host. Use [`koonj mount`](/cli/mount) instead.
 
 ## Edit .env directly
@@ -107,7 +128,7 @@ Opens `~/.koonj/deployment/.env` in `$EDITOR` and validates it when you close th
 
 ## Reverse proxy URLs
 
-The CLI serves plain HTTP. To publish Koonj through your own TLS proxy, tell the CLI the public URLs so redirects and CORS match:
+If a proxy in front of Koonj already provides HTTPS, leave `tls.mode` at `http`. The `redirect` mode causes a redirect loop behind a proxy that connects over HTTP. Tell the CLI the public URLs so redirects and CORS match:
 
 ```bash
 koonj config set publicUrls.ui https://koonj.example.com --no-apply
@@ -125,7 +146,7 @@ koonj config set KOONJ_TRUSTED_PROXIES 10.0.0.5
 See [Use your own TLS proxy](/configuration/https#use-your-own-tls-proxy) for the headers the proxy must send.
 
 <Warning>
-The CLI starts the stack with its own list of Compose files. If you add `docker-compose.tls.yml` by hand, the next `koonj start` or `koonj config set` leaves it out. To have Koonj serve HTTPS, use the [Docker Compose deployment](/installation/docker).
+The CLI starts the stack with its own list of Compose files. If you add `docker-compose.tls.yml` by hand, the next `koonj start` or `koonj config set` leaves it out. To have Koonj serve HTTPS, [set `tls.mode`](/cli/https) instead.
 </Warning>
 
 ## Derived values
@@ -134,9 +155,14 @@ The CLI writes these `.env` values from your settings:
 
 | `.env` key | Derived from |
 | --- | --- |
-| `KOONJ_PUBLIC_UI_URL`, `KOONJ_CORS_ALLOWED_ORIGINS` | `publicUrls.ui`, or `scheme://host:ports.ui` |
-| `KOONJ_KEYCLOAK_EXTERNAL_URL` | `publicUrls.keycloak`, or `http://host:ports.keycloak` |
-| `KOONJ_UI_BIND`, `KOONJ_KEYCLOAK_BIND`, `OPENOBSERVE_BIND` | `127.0.0.1` for a loopback host, otherwise `0.0.0.0` |
+| `KOONJ_PUBLIC_UI_URL` | `publicUrls.ui`, or `scheme://host:ports.ui`. With HTTPS on, `https://host:ports.uiHttps`. |
+| `KOONJ_CORS_ALLOWED_ORIGINS` | The console URL. In `both` mode, also the HTTP origins for `host` and `localhost`. |
+| `KOONJ_PUBLIC_UI_HTTP_URL` | `http://localhost:ports.ui` in `both` mode, otherwise empty |
+| `KOONJ_KEYCLOAK_EXTERNAL_URL` | `publicUrls.keycloak`, or `http://host:ports.keycloak`. With HTTPS on, `https://host:ports.keycloakHttps`. |
+| `KOONJ_TLS_*`, `KOONJ_KEYCLOAK_TLS_*` | `tls.*` |
+| `KOONJ_UI_HTTPS_PORT`, `KOONJ_KEYCLOAK_HTTPS_PORT` | `ports.uiHttps`, `ports.keycloakHttps` |
+| `KOONJ_CA_BUNDLE_FILE`, `KOONJ_INTERNAL_TLS_DIR` | `tls.caBundle`, `tls.internalDir` |
+| `KOONJ_UI_BIND`, `KOONJ_KEYCLOAK_BIND`, `KOONJ_KEYCLOAK_HTTPS_BIND`, `OPENOBSERVE_BIND` | `127.0.0.1` for a loopback host, otherwise `0.0.0.0`. With HTTPS on, `KOONJ_KEYCLOAK_BIND` is always `127.0.0.1`. |
 | `KOONJ_PG_BIND` | Always `127.0.0.1` |
 | `KOONJ_DATA_MOUNT`, `KOONJ_FUSE_BACKING_DIR` | `dataDir` |
 | `KOONJ_MAIL_*` | `smtp.*` |

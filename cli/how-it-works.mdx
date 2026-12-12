@@ -21,8 +21,8 @@ flowchart TD
   I --> J["Save koonj.json"]
 ```
 
-1. **Find the release.** The CLI reads a release's `manifest.json` from GitHub Releases. If GitHub can't be reached, it uses the OCI copy on Docker Hub (`appsthatmatter/koonj-cli`). `KOONJ_RELEASES_URL` overrides both.
-2. **Check the machine.** It runs the same checks as `koonj doctor`, using the manifest's minimum Docker and Compose versions. It also refuses to continue if Docker already holds Koonj volumes from another install.
+1. **Find the release.** The CLI reads a release's `manifest.json` from Docker Hub, where each release is an OCI artifact (`appsthatmatter/koonj-cli`). Set `KOONJ_RELEASES_URL` to use another source.
+2. **Check the machine.** It runs the same checks as `koonj doctor`, using the manifest's minimum Docker and Compose versions, and checks any certificates you configured. It also refuses to continue if Docker already holds Koonj volumes from another install.
 3. **Download.** It downloads the bundle (Compose files, `.env` template, Keycloak realm, and helper scripts) and checks it against the manifest's SHA-256 before extracting it.
 4. **Configure.** It merges your answers into the release's `.env.example`, generates strong secrets, and derives the values that must agree with each other.
 5. **Run.** It pulls the images listed in the manifest and runs `docker compose up` with the right files and profiles.
@@ -72,7 +72,9 @@ Each digest identifies a multi-arch manifest list, so `reference` pins the relea
   initial-credentials.txt  replaced account passwords (delete after saving them)
 ```
 
-Because `~/.koonj/deployment` is an ordinary Compose project, you can run `docker compose` there without the CLI.
+Because `~/.koonj/deployment` is an ordinary Compose project, you can run `docker compose` there without the CLI. If a setting adds a Compose file, name that file with `-f` too. See [Compose files and profiles](#compose-files-and-profiles).
+
+Keep TLS certificates outside `deployment/`, because upgrades replace it. The CLI reads them from the folder you set and never copies them.
 
 ## Compose files and profiles
 
@@ -80,6 +82,9 @@ Because `~/.koonj/deployment` is an ordinary Compose project, you can run `docke
 | --- | --- | --- |
 | Default | `docker-compose.yml` | — |
 | `observability.enabled` | adds `docker-compose.otel.yml` | — |
+| `tls.mode` is `both` or `redirect` | adds `docker-compose.tls.yml` | — |
+| `tls.internalDir` | adds `docker-compose.tls-internal.yml` | — |
+| `tls.caBundle` | adds `docker-compose.ca.yml` | — |
 | `fuse.enabled` | — | `fuse` |
 | `fuse.smb` | — | `smb` (includes the FUSE gateway) |
 

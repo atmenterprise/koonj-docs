@@ -82,14 +82,14 @@ See [Storage authentication](/configuration/storage-authentication) for setup an
 | Koonj and Keycloak to PostgreSQL, and Koonj to RabbitMQ | Unencrypted, on the Compose network | TLS with certificate and hostname checks |
 | Koonj to storage, mail, and webhooks | Certificates checked against public CAs | Add a private CA |
 
-See [HTTPS and certificates](/configuration/https) to set these up.
+See [HTTPS and certificates](/configuration/https) to set these up, or [HTTPS with the CLI](/cli/https) for a CLI install.
 
 ## Network exposure
 
 | Service | Default exposure |
 | --- | --- |
 | Console (`koonj-ui`) | Published on `KOONJ_UI_PORT`, and on `KOONJ_UI_HTTPS_PORT` with HTTPS. The CLI binds it to `127.0.0.1` for a `localhost` install. |
-| Keycloak | Published on `KOONJ_KEYCLOAK_PORT`, bound to `127.0.0.1` by default in the Compose template. With HTTPS, also on `KOONJ_KEYCLOAK_HTTPS_PORT`, with the same default. |
+| Keycloak | Published on `KOONJ_KEYCLOAK_PORT`, bound to `127.0.0.1` by default in the Compose template. With HTTPS, also on `KOONJ_KEYCLOAK_HTTPS_PORT`, with the same default. The CLI publishes Keycloak to the network unless you install for `localhost`. With HTTPS on, it publishes only the HTTPS port. |
 | PostgreSQL | Published on `127.0.0.1` only. |
 | `koonj-server`, workers, RabbitMQ | Internal Docker network only. |
 | SMB | Published on `KOONJ_SMB_BIND`, `127.0.0.1` by default. |

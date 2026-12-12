@@ -5,10 +5,10 @@ keywords: ["HTTPS", "SSL", "TLS", "certificates", "Let's Encrypt", "Certbot", "p
 icon: "lock"
 ---
 
-Koonj serves plain HTTP by default. In a Docker Compose deployment, you can add HTTPS with your own certificates and keep HTTP on, redirect it, or leave it as it is.
+Koonj serves plain HTTP by default. You can add HTTPS with your own certificates and keep HTTP on, redirect it, or leave it as it is.
 
 <Note>
-These settings need a Koonj release later than 0.1.1 and a [Docker Compose deployment](/installation/docker). The koonj CLI serves HTTP only and doesn't use these Compose files. For a CLI install, [use your own TLS proxy](/cli/configuration#reverse-proxy-urls).
+These settings need a Koonj release later than 0.1.1. This page is for a [Docker Compose deployment](/installation/docker) you manage yourself. If you installed with the koonj CLI, don't edit these files by hand. Follow [Serve Koonj over HTTPS with the CLI](/cli/https) instead.
 </Note>
 
 ## Choose what to set up

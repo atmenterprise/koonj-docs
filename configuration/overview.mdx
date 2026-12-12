@@ -11,7 +11,7 @@ Koonj services are configured through environment variables. In the Docker deplo
 
 | Install method | File | How to change it |
 | --- | --- | --- |
-| koonj CLI | `~/.koonj/deployment/.env` | `koonj config set <key> <value>`, or `koonj config edit`. The CLI derives URL, port, and bind settings for you. See [CLI configuration](/cli/configuration). |
+| koonj CLI | `~/.koonj/deployment/.env` | `koonj config set <key> <value>`, or `koonj config edit`. The CLI derives URL, port, bind, and TLS settings for you. See [CLI configuration](/cli/configuration). |
 | Docker Compose | `docker/.env`, copied from `.env.example` | Edit `.env`, then run `docker compose up -d` to recreate affected containers. |
 | From source | Shell environment or IDE run configuration | Export variables before `mvn spring-boot:run`. Defaults are in `koonj-server/src/main/resources/application.yml`. |
 

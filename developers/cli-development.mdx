@@ -47,7 +47,7 @@ Never use the default Compose project name `koonj` for manual tests; it can atta
 | `src/commands/` | Ink screens for `install`, `doctor`, and stack commands |
 | `src/plain.ts` | Commands that hand the terminal to another program (`logs`, `config edit`, `mount`) or print JSON |
 | `src/ui/` | Shared Ink components and the install wizard |
-| `src/core/ops/` | Operations: install, upgrade, configure, lifecycle, backup, doctor, mount |
+| `src/core/ops/` | Operations: install, upgrade, configure, lifecycle, backup, doctor, TLS checks, mount |
 | `src/core/config/` | Config schema, `.env` parsing and merging, secret generation, derived values |
 | `src/core/bundle/` | Release manifest, bundle download, and OCI registry access |
 | `src/core/docker/` | Docker detection and the `Compose` wrapper |
@@ -61,6 +61,7 @@ Never use the default Compose project name `koonj` for manual tests; it can atta
 - **Inject outside effects.** Shell commands go through `Runners`, HTTP through a `FetchLike`, and operations take `Deps`. Tests pass fakes and don't need Docker or the network.
 - **Drive Compose, don't replace it.** Use the `Compose` class, never the Docker API. The deployment must work without the CLI.
 - **Derive values that must agree.** Add new `.env` values to `deriveEnv` in `src/core/config/derive.ts`. A scenario test checks that every derived key exists in the release's `.env.example`.
+- **Mirror Koonj's TLS settings.** `tls.mode` maps to `KOONJ_TLS_MODE`, and `composeLayout` adds the matching Compose files. `src/core/ops/tls.ts` checks the certificate files. The CLI never creates, copies, or renews certificates.
 - **Write actionable errors.** Throw `KoonjError(message, hint, { details })`: what happened, what to do, and supporting lines. Translate Docker failures in `src/core/diagnose.ts` with a test using real Docker output.
 
 ## Handle secrets
@@ -79,7 +80,7 @@ Never use the default Compose project name `koonj` for manual tests; it can atta
 
 ## Upstream contract
 
-The CLI consumes the bundle and `manifest.json` that the Koonj release workflow publishes to GitHub Releases and to Docker Hub as an OCI artifact. `src/core/bundle/manifest.ts` and the OCI media types in `src/core/bundle/oci.ts` mirror that workflow, so change them together. The supported Koonj releases are declared in `package.json` under `koonj.supportedBundles`.
+The CLI consumes the bundle and `manifest.json` that the Koonj release workflow publishes to Docker Hub as an OCI artifact. `src/core/bundle/manifest.ts` and the OCI media types in `src/core/bundle/oci.ts` mirror that workflow, so change them together. The supported Koonj releases are declared in `package.json` under `koonj.supportedBundles`.
 
 ## Test
 
@@ -90,9 +91,13 @@ The CLI consumes the bundle and `manifest.json` that the Koonj release workflow 
 
 ## Release
 
-```bash
-npm version <x.y.z>
-git push --follow-tags
-```
+Releases are made from GitHub Actions, never from a local machine.
 
-Tags are bare versions without a `v` prefix. `npm version` regenerates `src/build-info.ts`, which standalone binaries use for their version and supported range; never edit it by hand. The release workflow builds the binaries, publishes `SHA256SUMS.txt`, and publishes the npm package `@appsthatmatter/koonj` with provenance.
+1. Open **Actions → Release → Run workflow** in the `koonj-cli` repository.
+2. Keep the branch on `main` and enter the version, such as `0.2.0`. Versions have no `v` prefix.
+
+The workflow runs all checks, commits the version bump, builds the binaries, and installs Koonj with one of them. It then creates the tag, publishes the GitHub release with `SHA256SUMS.txt`, and publishes `@appsthatmatter/koonj` to npm with trusted publishing.
+
+Don't create release tags yourself, and don't edit `src/build-info.ts` by hand. The workflow generates it, and standalone binaries use it for their version and supported range.
+
+If a run fails, fix the problem on `main` and start a new run with the same version.

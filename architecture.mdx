@@ -24,7 +24,7 @@ flowchart LR
   end
 
   subgraph Releases["Release sources"]
-    GH["GitHub Releases<br/>manifest.json + bundle"]
+    GH["Docker Hub<br/>manifest.json + bundle"]
     Hub["Docker Hub<br/>appsthatmatter/koonj-*"]
   end
 
@@ -104,7 +104,7 @@ sequenceDiagram
   autonumber
   participant You
   participant CLI as koonj CLI
-  participant Rel as GitHub Releases / Docker Hub
+  participant Rel as Docker Hub
   participant Docker as docker compose
   participant KC as Keycloak
 
@@ -118,7 +118,7 @@ sequenceDiagram
   CLI-->>You: URLs and one-time credentials
 ```
 
-1. **Download.** The CLI reads a release's `manifest.json` and downloads its bundle: the Compose files, `.env` template, Keycloak realm, and helper scripts. If GitHub can't be reached, it uses the copy on Docker Hub. Either way, it checks the bundle's SHA-256 before use.
+1. **Download.** The CLI reads a release's `manifest.json` from Docker Hub and downloads its bundle: the Compose files, `.env` template, Keycloak realm, and helper scripts. It checks the bundle's SHA-256 before use.
 2. **Configure.** It turns your answers into a complete `.env`, generates strong secrets, and derives the values that must agree with each other: URLs, CORS, Keycloak redirect URIs, and bind addresses.
 3. **Run.** It runs `docker compose` with the right files and profiles. Images come from Docker Hub (`appsthatmatter/koonj-*`).
 4. **Operate.** Later commands, such as `config set`, `upgrade`, `backup`, and `mount`, act on the same Compose project in `~/.koonj/deployment`.
@@ -179,7 +179,7 @@ If the object is in a cold storage class, the server starts a provider restore a
 
 | Topology | Description |
 | --- | --- |
-| Single machine with the CLI | All services on one host in one Compose project, over plain HTTP. Best for evaluation, labs, and small installs. |
+| Single machine with the CLI | All services on one host in one Compose project, over HTTP or [HTTPS](/cli/https). Best for evaluation, labs, and small installs. |
 | Cloud host with Docker Compose | The release ZIP's Compose stack behind a TLS reverse proxy, with workload identity for S3. |
 | Scaled deployment | Several API replicas behind a load balancer, transfer workers split into pools by mount, and replicated PostgreSQL and RabbitMQ. See [Transfer workers and scaling](/configuration/transfer-workers). |
 

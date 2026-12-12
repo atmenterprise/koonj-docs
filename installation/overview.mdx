@@ -30,7 +30,7 @@ Every Koonj installation runs the same container images. The methods differ in w
 | Default passwords | Replaced automatically | You change them in Keycloak |
 | Release verification | Automatic SHA-256 check | `sha256sum -c SHA256SUMS.txt` |
 | Upgrades | `koonj upgrade` with automatic backup and rollback | Manual, following [Upgrade Koonj](/operations/upgrades) |
-| TLS and public hostnames | Out of scope; serves plain HTTP. Use `publicUrls` behind your own proxy. | [Built-in HTTPS](/configuration/https) with your certificates, or your own TLS proxy |
+| HTTPS | [Built-in HTTPS](/cli/https) with your certificate, set up by the CLI, or your own TLS proxy | [Built-in HTTPS](/configuration/https) with your certificates, or your own TLS proxy |
 | FUSE and SMB gateways | Optional on Linux; `koonj mount` on any platform | Optional on Linux |
 
 <Tip>
@@ -46,7 +46,7 @@ Both methods produce an ordinary Docker Compose project. You can start with the 
 | Docker | Docker Desktop (macOS, Windows) or Docker Engine or Desktop (Linux). Docker 24+ and Compose 2.17+. |
 | Memory | 4 GB for Docker; 6 GB or more recommended |
 | Disk | About 5 GB free for images and databases |
-| Free ports | 80 (console), 8180 (Keycloak), 5432 (PostgreSQL, local only). 5080 if you enable OpenObserve. |
+| Free ports | 80 (console), 8180 (Keycloak), 5432 (PostgreSQL, local only). 5080 if you enable OpenObserve. 443 and 8543 if you enable HTTPS. |
 | Platforms | macOS and Linux on x64 or arm64, and Windows. Alpine and other musl-based distributions need the npm package. |
 
 ### Docker Compose deployment

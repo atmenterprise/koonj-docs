@@ -1,0 +1,207 @@
+---
+title: "Serve Koonj over HTTPS with the CLI"
+sidebarTitle: "HTTPS"
+description: "Turn on HTTPS in a koonj CLI install, renew certificates, encrypt internal connections, and trust a private certificate authority."
+keywords: ["HTTPS", "SSL", "TLS", "certificates", "tls.mode", "private CA", "HSTS"]
+icon: "lock"
+---
+
+Koonj can serve the console, API, and Keycloak over HTTPS with a certificate you provide. The CLI checks the certificate, configures Koonj, and keeps the URLs, CORS origins, and Keycloak redirect URIs in step. It doesn't issue or renew certificates.
+
+<Note>
+You need a koonj CLI release later than 0.1.0 and a Koonj release later than 0.1.1. If your Koonj release is too old, the CLI tells you to run `koonj upgrade`. For a deployment you manage without the CLI, see [HTTPS and certificates](/configuration/https).
+</Note>
+
+## Choose a mode
+
+| `tls.mode` | HTTP port (80) | HTTPS port (443) |
+| --- | --- | --- |
+| `http` (default) | Serves Koonj | Closed |
+| `both` | Serves Koonj | Serves Koonj |
+| `redirect` | Redirects to HTTPS | Serves Koonj |
+
+<Warning>
+In `both` mode, people can sign in over HTTP only from `http://localhost`. API clients can use HTTP from anywhere, but anyone on the network can read the tokens they send.
+</Warning>
+
+## Turn on HTTPS
+
+<Steps>
+  <Step title="Add the certificate">
+    Put two PEM files in a folder of their own, such as `~/.koonj/certs`:
+
+    | File | Contents |
+    | --- | --- |
+    | `tls.crt` | Your certificate, followed by any intermediate certificates |
+    | `tls.key` | The matching private key, without a passphrase |
+
+    The certificate must cover the hostname people use. Don't put the folder inside `~/.koonj/deployment`, because upgrades replace that directory.
+  </Step>
+  <Step title="Let Keycloak read the key">
+    Keycloak runs as user 1000 and group 0. On Linux, give that group read access:
+
+    ```bash
+    sudo chgrp 0 ~/.koonj/certs/tls.key
+    sudo chmod 640 ~/.koonj/certs/tls.key
+    ```
+  </Step>
+  <Step title="Install or update Koonj">
+    <Tabs>
+      <Tab title="New install">
+        ```bash
+        koonj install --yes --host koonj.example.com --tls-cert-dir ~/.koonj/certs
+        ```
+
+        This uses `redirect` mode. Add `--tls both` to keep HTTP on. The `koonj install` wizard also asks about HTTPS.
+      </Tab>
+      <Tab title="Existing install">
+        Run these while Koonj is running, so the CLI can also update Keycloak:
+
+        ```bash
+        koonj config set tls.certDir ~/.koonj/certs --no-apply
+        koonj config set tls.mode redirect
+        ```
+
+        If the install still uses `localhost`, first run `koonj config set host koonj.example.com`.
+      </Tab>
+    </Tabs>
+  </Step>
+  <Step title="Verify">
+    ```bash
+    koonj doctor
+    koonj status
+    koonj open
+    ```
+  </Step>
+</Steps>
+
+The console is now at `https://koonj.example.com` and Keycloak at `https://koonj.example.com:8543`. Keycloak's plain HTTP port stays open on this machine only, because the CLI uses it.
+
+<Warning>
+Port 8543 also serves the Keycloak admin console. Restrict `/admin` and `/realms/master` at your firewall where possible.
+</Warning>
+
+Turning HTTPS on or off changes Keycloak's address, which is also the token issuer:
+
+- Everyone signs in again, and API clients request new tokens.
+- Update the callback URLs registered with Google, GitHub, or other identity providers.
+
+To go back to HTTP, run `koonj config set tls.mode http`. If `tls.hstsMaxAge` is set, set it to `0` first.
+
+## Use different ports
+
+```bash
+koonj config set ports.uiHttps 8443
+koonj config set ports.keycloakHttps 9443
+```
+
+The CLI adds the ports to the URLs for you. During an install, use `--https-port` for the console.
+
+## Give Keycloak its own hostname
+
+Set Keycloak's public URL, including the port:
+
+```bash
+koonj config set publicUrls.keycloak https://auth.example.com:8543
+```
+
+Use one certificate that covers both hostnames, or add Keycloak's files to the certificate folder and name them:
+
+```bash
+koonj config set tls.keycloakCertFile auth.crt --no-apply
+koonj config set tls.keycloakKeyFile auth.key
+```
+
+Keycloak uses its own certificate once both settings are set.
+
+## Renew a certificate
+
+Replace the files, then run:
+
+```bash
+koonj restart
+```
+
+`koonj doctor` warns you 30 days before a certificate expires. `koonj backup` doesn't include certificates or keys, so back them up separately.
+
+## Use Certbot files
+
+Certbot's `live/` files link to another folder, so point `tls.certDir` at the folder that holds both:
+
+```bash
+koonj config set tls.certDir /etc/letsencrypt --no-apply
+koonj config set tls.certFile live/koonj.example.com/fullchain.pem --no-apply
+koonj config set tls.keyFile live/koonj.example.com/privkey.pem --no-apply
+koonj config set tls.mode redirect
+```
+
+By default, only root can open Certbot's folders, so Keycloak can't read the key. It's simpler to copy the renewed files to `~/.koonj/certs` from a Certbot deploy hook, with the group and mode shown in [Turn on HTTPS](#turn-on-https).
+
+## Tell browsers to always use HTTPS
+
+In `redirect` mode, `tls.hstsMaxAge` makes browsers refuse HTTP for the console's hostname for that many seconds. Turn it on last, and start with a short value:
+
+```bash
+koonj config set tls.hstsMaxAge 300
+```
+
+Browsers remember this setting until it expires, even after you remove it.
+
+## Trust a private CA
+
+If your storage, mail server, webhooks, or identity provider uses a private CA, give Koonj a PEM file with that CA. Public CAs stay trusted.
+
+```bash
+koonj config set tls.caBundle /srv/koonj/private-ca.crt
+```
+
+This works with or without HTTPS.
+
+## Encrypt PostgreSQL and RabbitMQ connections
+
+Connections to the bundled PostgreSQL and RabbitMQ stay on the Docker network and aren't encrypted by default. To encrypt them, put `ca.crt`, `tls.crt`, and `tls.key` in a folder and set:
+
+```bash
+koonj config set tls.internalDir /srv/koonj/certs-internal
+```
+
+The certificate must cover the names `postgres` and `rabbitmq`, so it normally comes from a private CA. Keep it separate from the console's certificate.
+
+<Warning>
+Koonj can't connect to its database after this certificate expires. Renew it in time, then run `koonj restart`.
+</Warning>
+
+## Create test certificates
+
+An installed release that supports HTTPS includes a script that creates a temporary CA and certificate. It needs OpenSSL:
+
+```bash
+~/.koonj/deployment/generate-dev-certs.sh -d ~/.koonj/certs koonj.lan
+```
+
+Trust `~/.koonj/certs/ca.crt` in your browser. Don't use these certificates in production.
+
+## Run Docker Compose yourself
+
+The CLI passes the HTTPS Compose files on every command. If you run `docker compose` in `~/.koonj/deployment` yourself, name the same files, or the stack starts without HTTPS:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.tls.yml ps
+```
+
+See [Compose files and profiles](/cli/how-it-works#compose-files-and-profiles) for the file each setting adds.
+
+## Troubleshoot
+
+The CLI checks certificates before it saves a `tls.*` setting, so a file Koonj can't use doesn't affect a running install. Run `koonj doctor` to repeat the check.
+
+| Message or symptom | What to do |
+| --- | --- |
+| HTTPS needs the folder that holds the certificate and key | Set `tls.certDir` before `tls.mode`. |
+| Koonj doesn't support `tls.mode` | Upgrade Koonj with `koonj upgrade`. |
+| The key doesn't belong to the first certificate | `tls.crt` must start with your own certificate, not an intermediate. |
+| The key isn't an unencrypted PEM private key | Remove the passphrase: `openssl pkey -in encrypted.key -out tls.key`. |
+| The certificate doesn't cover a hostname | Use a certificate that includes every hostname people use for Koonj and Keycloak. |
+| A file links outside the certificate folder | Follow [Use Certbot files](#use-certbot-files). |
+| Keycloak may not be able to read the key | Give group 0 read access, as in [Turn on HTTPS](#turn-on-https). |
+| Keycloak rejects the redirect URI | The setting changed while Koonj was stopped. With Koonj running, set the same value again, for example `koonj config set tls.mode redirect`. |

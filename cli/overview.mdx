@@ -36,6 +36,7 @@ koonj install
 | Start, stop, and check the stack | `koonj start`, `koonj stop`, `koonj status` |
 | Read service logs | `koonj logs -f koonj-server` |
 | Change settings and apply them | `koonj config set ports.ui 8081` |
+| Serve Koonj over HTTPS | `koonj config set tls.mode redirect` |
 | Upgrade with automatic backup and rollback | `koonj upgrade` |
 | Back up and restore the databases | `koonj backup`, `koonj restore` |
 | Mount the catalog as a drive or folder | `koonj mount` |
@@ -51,7 +52,9 @@ koonj install
 
 ## Scope
 
-The CLI targets local and single-server installs over plain HTTP. TLS termination, public hostnames, and multi-host deployments are out of scope. For those, put a reverse proxy in front and set [`publicUrls`](/cli/configuration#reverse-proxy-urls), or use the [Docker Compose deployment](/installation/docker), which can [serve HTTPS itself](/configuration/https).
+The CLI targets local and single-server installs. Koonj uses plain HTTP by default. You can [turn on HTTPS](/cli/https) with your own certificate, or put a TLS proxy in front and set [`publicUrls`](/cli/configuration#reverse-proxy-urls).
+
+The CLI doesn't issue or renew certificates, and it doesn't manage multi-host deployments. For those, use the [Docker Compose deployment](/installation/docker).
 
 ## Install options
 
@@ -89,7 +92,7 @@ Alpine and other musl-based Linux distributions need the npm package.
 | Docker | Docker Desktop on macOS and Windows; Docker Engine or Docker Desktop on Linux. Docker 24+ and Compose 2.17+. |
 | Memory | At least 4 GB for Docker; 6 GB or more recommended |
 | Disk | About 5 GB free for images and databases |
-| Ports | 80 (console), 8180 (Keycloak), 5432 (PostgreSQL, bound to this machine). 5080 for OpenObserve. |
+| Ports | 80 (console), 8180 (Keycloak), 5432 (PostgreSQL, bound to this machine). 5080 for OpenObserve. 443 and 8543 for HTTPS. |
 
 Run `koonj doctor` to check all of them.
 
