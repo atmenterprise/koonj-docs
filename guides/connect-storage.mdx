@@ -23,19 +23,21 @@ Use LocalStack to try Koonj without a cloud account.
 
     It creates the bucket `koonj-local-archive` in `eu-west-2` and listens on port `4566`. Set `KOONJ_LOCAL_BUCKET` and `KOONJ_LOCAL_REGION` to change them.
   </Step>
-  <Step title="Configure a wrapping key">
-    Koonj needs a wrapping key to store the LocalStack access keys.
+  <Step title="Configure a wrapping key and allow HTTP">
+    Koonj needs a wrapping key to store the LocalStack access keys. LocalStack uses HTTP, so you also allow HTTP endpoints.
 
     <CodeGroup>
     ```bash koonj CLI
     koonj config set KOONJ_STORAGE_LOCAL_ACTIVE_KEY v1 --no-apply
     koonj config set KOONJ_STORAGE_LOCAL_KEYS "v1:$(openssl rand -base64 32)" --no-apply
+    koonj config set KOONJ_STORAGE_ALLOW_INSECURE_ENDPOINTS true --no-apply
     koonj config set KOONJ_STORAGE_KEY_PROVIDER local
     ```
     ```properties Docker Compose .env
     KOONJ_STORAGE_KEY_PROVIDER=local
     KOONJ_STORAGE_LOCAL_ACTIVE_KEY=v1
     KOONJ_STORAGE_LOCAL_KEYS=v1:<output of openssl rand -base64 32>
+    KOONJ_STORAGE_ALLOW_INSECURE_ENDPOINTS=true
     ```
     </CodeGroup>
   </Step>
@@ -57,7 +59,7 @@ Use LocalStack to try Koonj without a cloud account.
 </Steps>
 
 <Note>
-LocalStack uses HTTP, which requires `KOONJ_STORAGE_ALLOW_INSECURE_ENDPOINTS=true` on `koonj-server` and `koonj-transfer-worker`. The packaged Compose file sets it. Use HTTP endpoints only in isolated development environments.
+Use HTTP endpoints only in isolated development environments.
 </Note>
 
 To check the bucket region:
@@ -70,6 +72,8 @@ docker exec localstack-localstack-1 awslocal s3api get-bucket-location \
 ## MinIO
 
 Add a connection with provider **MinIO**, the MinIO HTTPS endpoint, the bucket, and a region. Turn on **Path-style access**. Use **Encrypted access keys** with a dedicated MinIO user scoped to the bucket, or an [AWS Secrets Manager reference](/configuration/storage-authentication#use-aws-secrets-manager).
+
+If MinIO uses a certificate from a private CA, [add that CA to Koonj](/configuration/https#trust-a-private-certificate-authority) first.
 
 ## Amazon S3 in production
 

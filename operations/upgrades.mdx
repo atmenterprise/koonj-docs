@@ -38,7 +38,7 @@ Each CLI version supports a range of Koonj releases. If a release is newer than 
     Stop the API, transfer workers, and notification workers.
   </Step>
   <Step title="Update the files">
-    Extract the new release. Copy your `.env` into the new `docker/` directory, and add any new settings from the new `.env.example`.
+    Extract the new release. Copy your `.env` and any certificate files, such as `certs/`, `certs-internal/`, and `ca-bundle.crt`, into the new `docker/` directory, and add any new settings from the new `.env.example`.
   </Step>
   <Step title="Migrate the schema">
     With `KOONJ_DDL_AUTO=update`, start a single API instance so Hibernate updates the schema before you add replicas. With `validate` or `none`, apply the SQL migrations supplied for the release first.
@@ -47,6 +47,15 @@ Each CLI version supports a range of Koonj releases. If a release is newer than 
     Start the API before the transfer and notification workers. Check project access and run a representative scan, archive, and recall before you resume normal traffic.
   </Step>
 </Steps>
+
+## Upgrade from 0.1.1 or earlier
+
+HTTPS is optional, and an upgraded deployment keeps serving HTTP. Check these settings:
+
+- **HTTP storage endpoints:** Compose now uses `KOONJ_STORAGE_ALLOW_INSECURE_ENDPOINTS` from `.env`, which is usually `false`. Existing connections keep working. Set it to `true` before you add or edit a connection with an HTTP endpoint.
+- **TLS proxies:** if you have one in front of Koonj, set `KOONJ_TRUSTED_PROXIES` to its address, so the API knows that requests arrived over HTTPS.
+
+To turn on HTTPS after the upgrade, see [Move an existing installation to HTTPS](/configuration/https#move-an-existing-installation-to-https).
 
 ## Schema management
 

@@ -72,7 +72,7 @@ icon: "circle-question"
     The supported deployments use Docker Compose. Developers can run the API and console from source; see [Develop Koonj locally](/developers/local-development).
   </Accordion>
   <Accordion title="Does the CLI support HTTPS?">
-    No. The CLI serves plain HTTP. Put a TLS reverse proxy in front and set `publicUrls.ui` and `publicUrls.keycloak`, or use the Docker Compose deployment.
+    No. The CLI serves plain HTTP. Put a TLS reverse proxy in front and set `publicUrls.ui` and `publicUrls.keycloak`, or use the Docker Compose deployment, which can [serve HTTPS with your certificates](/configuration/https).
   </Accordion>
   <Accordion title="Can I run two Koonj installs on one machine?">
     Yes. Set a different `KOONJ_HOME` and `KOONJ_PROJECT_NAME` for each install, and use different ports.

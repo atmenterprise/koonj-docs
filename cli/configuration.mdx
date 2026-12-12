@@ -32,7 +32,7 @@ koonj install --yes --config koonj.json
 }
 ```
 
-Use `localhost` for a laptop install: every port stays on this machine. With a hostname or IP address, other machines on the network can reach the console and Keycloak. PostgreSQL is always bound to this machine only.
+Use `localhost` for a laptop install: every port stays on this machine. With a hostname or IP address, other machines on the network can reach the console and Keycloak, but browsers on them can sign in only over HTTPS, through [your own TLS proxy](#reverse-proxy-urls). PostgreSQL is always bound to this machine only.
 
 ## Settings
 
@@ -115,6 +115,18 @@ koonj config set publicUrls.keycloak https://auth.example.com
 ```
 
 Each value is an origin without a path or trailing slash.
+
+On Koonj releases later than 0.1.1, also set the proxy's address so Koonj accepts its forwarded headers:
+
+```bash
+koonj config set KOONJ_TRUSTED_PROXIES 10.0.0.5
+```
+
+See [Use your own TLS proxy](/configuration/https#use-your-own-tls-proxy) for the headers the proxy must send.
+
+<Warning>
+The CLI starts the stack with its own list of Compose files. If you add `docker-compose.tls.yml` by hand, the next `koonj start` or `koonj config set` leaves it out. To have Koonj serve HTTPS, use the [Docker Compose deployment](/installation/docker).
+</Warning>
 
 ## Derived values
 

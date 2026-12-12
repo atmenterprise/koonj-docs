@@ -17,10 +17,10 @@ Koonj defaults to host or workload identity where possible. Object storage can a
 | MinIO, RustFS, Scality, Custom S3 | `ENCRYPTED_CREDENTIALS` or `SECRET_REF` | Access keys encrypted by Koonj, or an AWS Secrets Manager reference. Prefer temporary sessions through Secrets Manager where supported. |
 | AWS S3 with a legacy static key | `ENCRYPTED_CREDENTIALS` or `SECRET_REF` | Omit `endpointUrl` for AWS S3. |
 
-Custom S3 endpoints must use HTTPS. `KOONJ_STORAGE_ALLOW_INSECURE_ENDPOINTS=true` allows HTTP for isolated development environments such as LocalStack.
+Custom S3 endpoints must use HTTPS. `KOONJ_STORAGE_ALLOW_INSECURE_ENDPOINTS=true` allows HTTP for isolated development environments such as LocalStack. If an HTTPS endpoint uses a private CA, [add that CA](/configuration/https#trust-a-private-certificate-authority).
 
 <Warning>
-The packaged `docker-compose.yml` sets `KOONJ_STORAGE_ALLOW_INSECURE_ENDPOINTS: "true"` on `koonj-server` and `koonj-transfer-worker`. For production, override it to `"false"` with a Compose overlay so only HTTPS endpoints are accepted.
+Up to release 0.1.1, the packaged `docker-compose.yml` always allowed HTTP endpoints and ignored this setting. Later releases use the value in `.env`, which is `false` in the template. Existing HTTP connections keep working, but you can't add or edit one until you set it to `true`.
 </Warning>
 
 ## Use AWS workload identity

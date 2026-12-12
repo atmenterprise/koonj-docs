@@ -25,12 +25,17 @@ Then read the logs of the affected service. See [Read logs](/operations/maintena
 | Services fail after changing a password in `.env` | PostgreSQL, Keycloak, and RabbitMQ keep their original passwords in their volumes. Restore the original values. |
 | The console shows a blank page | Open the browser console. A Keycloak URL mismatch is the most common cause. |
 
+## HTTPS and certificates
+
+See [Troubleshoot HTTPS](/configuration/https#troubleshoot) for certificate, redirect, and private CA errors.
+
 ## Sign-in and access
 
 | Symptom | What to check |
 | --- | --- |
 | Sign-in loops, or the API returns `401` | Compare `KOONJ_KEYCLOAK_EXTERNAL_URL` with the realm issuer the browser sees, and check the `koonj-ui` redirect URIs and the token's `koonj-server` audience. Make sure the API can reach the signing keys and that clocks agree. |
 | Keycloak rejects the redirect URI | The realm was imported with a different `KOONJ_PUBLIC_UI_URL`. Update the `koonj-ui` client's redirect URIs in Keycloak. |
+| The console says that signing in needs a secure connection | Browser sign-in over HTTP works on `localhost` only. Open the HTTPS URL, or [set up HTTPS](/configuration/https). |
 | **Workspace access pending** after sign-in | Assign a Koonj realm role, then sign out and back in. |
 | API returns `403` | Check the user's realm roles, effective permissions in **Administration → Permissions**, project membership, and job ownership. |
 | API returns `404` for a resource that exists | It belongs to a different project. Check the `X-Koonj-Project` header. |
@@ -43,6 +48,7 @@ Then read the logs of the affected service. See [Read logs](/operations/maintena
 | **Save connection** stays disabled | Run **Test Connection** first. A successful test enables saving. |
 | Encrypted access keys can't be saved | Configure `KOONJ_STORAGE_KEY_PROVIDER` and its keys on the API and workers. |
 | A custom S3 endpoint is rejected | Use HTTPS, or allow HTTP for isolated development with `KOONJ_STORAGE_ALLOW_INSECURE_ENDPOINTS=true`. |
+| `unable to find valid certification path` | The endpoint uses a private CA. [Add it to Koonj](/configuration/https#trust-a-private-certificate-authority). |
 | A connector won't install, or its storage type is missing | See [Troubleshoot connectors](/guides/storage-connectors#troubleshoot). |
 | A job is rejected with `409` | Another job holds overlapping paths. Wait for it to finish or pause. |
 | Large archives fail with `Could not communicate with the S3 endpoint` | Look for `Acquire operation took longer than ...` and raise `KOONJ_S3_CONNECTION_ACQUIRE_TIMEOUT`, or lower `KOONJ_S3_MAX_CONNECTIONS` for slow endpoints. |

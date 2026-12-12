@@ -29,7 +29,7 @@ Transfers use the shared broker settings (`KOONJ_RABBITMQ_*`) unless you overrid
 | `KOONJ_TRANSFER_RABBIT_HOST`, `_PORT` | Broker address |
 | `KOONJ_TRANSFER_RABBIT_USERNAME`, `_PASSWORD` | Broker credentials |
 | `KOONJ_TRANSFER_RABBIT_VHOST` | Virtual host |
-| `KOONJ_TRANSFER_RABBIT_SSL` | AMQP over TLS |
+| `KOONJ_TRANSFER_RABBIT_SSL`, `_CA_FILE` | [AMQP over TLS](/configuration/https#encrypt-postgresql-and-rabbitmq-connections), and the CAs to trust |
 
 In a shared or SaaS deployment, give transfer and notification traffic separate credentials and virtual hosts. Each worker declares the queues for its pool on startup. Use a replicated RabbitMQ cluster for quorum queue failover and a highly available PostgreSQL instance.
 

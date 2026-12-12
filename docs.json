@@ -44,6 +44,7 @@
             "pages": [
               "configuration/overview",
               "configuration/identity",
+              "configuration/https",
               "configuration/storage-authentication",
               "configuration/transfer-workers",
               "configuration/notifications",

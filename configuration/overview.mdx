@@ -21,6 +21,7 @@ Other files you may change:
 | --- | --- |
 | `keycloak/koonj-realm.json` | Realm template imported on Keycloak's first start: clients, roles, groups, and seeded accounts |
 | `docker-compose.otel.yml` | Overlay that adds OpenObserve and enables telemetry export |
+| `docker-compose.tls.yml`, `docker-compose.tls-internal.yml`, `docker-compose.ca.yml` | Overlays for [HTTPS, encrypted internal connections, and private CAs](/configuration/https) |
 | `ui/config.js` | Browser runtime config. `koonj-ui` rewrites `keycloakUrl` from `KOONJ_KEYCLOAK_EXTERNAL_URL` on start, so published images need no file changes. |
 
 <Warning>
@@ -32,6 +33,9 @@ Keep `.env` out of source control and restrict it to the deployment owner (`chmo
 <Columns cols={2}>
   <Card title="Identity and sign-in" icon="id-card" href="/configuration/identity">
     Keycloak URLs, redirect URIs, roles, registration, and Google or GitHub sign-in.
+  </Card>
+  <Card title="HTTPS and certificates" icon="lock" href="/configuration/https">
+    Certificates, HTTP and HTTPS modes, internal encryption, and private CAs.
   </Card>
   <Card title="Storage authentication" icon="key" href="/configuration/storage-authentication">
     Workload identity, customer IAM roles, Secrets Manager, and credential encryption.
@@ -74,4 +78,4 @@ After editing `.env`, recreate the containers whose settings changed:
 docker compose up -d --wait
 ```
 
-Include the same Compose files and profiles you started with, for example `-f docker-compose.yml -f docker-compose.otel.yml` or `--profile smb`. With the CLI, `koonj config set` applies the change for you unless you pass `--no-apply`.
+Include the same Compose files and profiles you started with, for example `-f docker-compose.yml -f docker-compose.otel.yml` or `--profile smb`. To avoid repeating the files, list them in `.env`, for example `COMPOSE_FILE=docker-compose.yml:docker-compose.tls.yml`. With the CLI, `koonj config set` applies the change for you unless you pass `--no-apply`.

@@ -8,7 +8,7 @@ icon: "terminal"
 The koonj CLI downloads a verified Koonj release, asks a few questions, generates every password, and starts the stack with Docker Compose. You don't edit any Compose files or `.env` by hand.
 
 <Note>
-The CLI installs Koonj on a laptop or single server over plain HTTP. TLS and public hostnames are out of scope. To run Koonj behind your own TLS proxy, set [`publicUrls`](/cli/configuration#reverse-proxy-urls).
+The CLI installs Koonj on a laptop or single server over plain HTTP. TLS and public hostnames are out of scope. To run Koonj behind your own TLS proxy, set [`publicUrls`](/cli/configuration#reverse-proxy-urls). To have Koonj serve HTTPS itself, [install with Docker Compose](/installation/docker).
 </Note>
 
 ## Install the CLI
@@ -61,7 +61,7 @@ The scripts download the standalone binary for your platform, so you don't need 
     | Set up SMTP email notifications | No |
     | Enable the FUSE gateway and share it over SMB (Linux only) | No |
 
-    Use `localhost` for a laptop install so every port stays on this machine. With a hostname or IP address, other machines on the network can reach the console and Keycloak. PostgreSQL is always bound to this machine only.
+    Use `localhost` for a laptop install so every port stays on this machine. With a hostname or IP address, other machines on the network can reach the console and Keycloak, but browsers on them can sign in only over HTTPS, through [your own TLS proxy](/cli/configuration#reverse-proxy-urls). PostgreSQL is always bound to this machine only.
   </Step>
   <Step title="Save the credentials">
     The installer replaces the published default passwords for the seeded accounts and shows the new ones once. It also saves them to `~/.koonj/initial-credentials.txt`, readable only by you. Move them to a password manager, then delete the file.

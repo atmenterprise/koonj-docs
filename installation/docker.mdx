@@ -12,7 +12,7 @@ Use this method when you want full control of the deployment on a cloud host. Fo
 
 - A Linux host with Docker Engine 24 or later and Compose v2. Allow at least 4 GB RAM (8 GB recommended) and 20 GB of disk for the stack, plus capacity for your data.
 - Access from the host to the filesystem you want to catalog and to your S3-compatible storage.
-- DNS names and TLS certificates for the console and Keycloak, served through a reverse proxy.
+- For HTTPS, DNS names and a TLS certificate that covers the console and Keycloak. Koonj can serve HTTPS itself, or you can use your own reverse proxy.
 
 ## Get the release
 
@@ -64,12 +64,45 @@ Use this method when you want full control of the deployment on a cloud host. Fo
     PostgreSQL, Keycloak, and RabbitMQ save these passwords in their data volumes on first start. Changing `.env` later doesn't change them and locks Koonj out.
     </Warning>
   </Step>
-  <Step title="Set the public URLs">
-    ```properties
-    KOONJ_PUBLIC_UI_URL=https://koonj.example.com
-    KOONJ_CORS_ALLOWED_ORIGINS=https://koonj.example.com
-    KOONJ_KEYCLOAK_EXTERNAL_URL=https://auth.example.com
-    ```
+  <Step title="Choose HTTP or HTTPS and set the URLs">
+    Set the public URLs before the first start.
+
+    <Tabs>
+      <Tab title="HTTPS from Koonj">
+        Koonj releases later than 0.1.1 can serve HTTPS with your certificate.
+
+        ```properties
+        KOONJ_PUBLIC_UI_URL=https://koonj.example.com
+        KOONJ_CORS_ALLOWED_ORIGINS=https://koonj.example.com
+        KOONJ_KEYCLOAK_EXTERNAL_URL=https://auth.example.com:8543
+        KOONJ_KEYCLOAK_HTTPS_BIND=0.0.0.0
+        COMPOSE_FILE=docker-compose.yml:docker-compose.tls.yml
+        ```
+
+        Put `tls.crt` and `tls.key` in `certs/` beside `docker-compose.yml`. Follow [Serve Koonj over HTTPS](/configuration/https#serve-koonj-over-https) to get the files and set their permissions. HTTP redirects to HTTPS unless you set `KOONJ_TLS_MODE=both`.
+      </Tab>
+      <Tab title="HTTPS from your proxy">
+        Use this if a load balancer or reverse proxy already handles certificates.
+
+        ```properties
+        KOONJ_PUBLIC_UI_URL=https://koonj.example.com
+        KOONJ_CORS_ALLOWED_ORIGINS=https://koonj.example.com
+        KOONJ_KEYCLOAK_EXTERNAL_URL=https://auth.example.com
+        KOONJ_TRUSTED_PROXIES=<proxy IP address or CIDR range>
+        ```
+
+        See [Use your own TLS proxy](/configuration/https#use-your-own-tls-proxy) for the headers it must send.
+      </Tab>
+      <Tab title="HTTP only">
+        Use this for evaluation on one machine. Browser sign-in over HTTP works on `localhost` only.
+
+        ```properties
+        KOONJ_PUBLIC_UI_URL=http://localhost
+        KOONJ_CORS_ALLOWED_ORIGINS=http://localhost
+        KOONJ_KEYCLOAK_EXTERNAL_URL=http://localhost:8180
+        ```
+      </Tab>
+    </Tabs>
 
     `KOONJ_KEYCLOAK_EXTERNAL_URL` is the browser-facing Keycloak base URL, without the realm path. The API also uses it to validate the token issuer. `KOONJ_PUBLIC_UI_URL` fills the `koonj-ui` client's redirect URIs on Keycloak's first realm import and is used in invitation links. See [Identity and sign-in](/configuration/identity).
   </Step>
@@ -90,7 +123,7 @@ Use this method when you want full control of the deployment on a cloud host. Fo
 ```bash
 docker compose up -d --build --wait
 docker compose ps
-curl -fsS http://localhost/actuator/health
+curl -fsS http://localhost/actuator/health    # over HTTPS: https://koonj.example.com/actuator/health
 ```
 
 Compose starts PostgreSQL and RabbitMQ, then Keycloak and the API. The console waits for the API. The transfer and notification workers wait for the API and RabbitMQ. Use your `KOONJ_UI_PORT` if you changed it from `80`.
@@ -100,12 +133,12 @@ Open the console URL and sign in. The realm template contains development-only a
 | Service | Container | Exposure |
 | --- | --- | --- |
 | PostgreSQL 18 | `postgres` | `KOONJ_PG_BIND:KOONJ_PG_PORT`, `127.0.0.1:5432` by default |
-| Keycloak 26.8 | `keycloak` | `KOONJ_KEYCLOAK_BIND:KOONJ_KEYCLOAK_PORT`, `127.0.0.1:8180` by default |
+| Keycloak 26.8 | `keycloak` | `KOONJ_KEYCLOAK_BIND:KOONJ_KEYCLOAK_PORT`, `127.0.0.1:8180` by default. With HTTPS, also `127.0.0.1:8543`. |
 | Koonj API | `koonj-server` | Internal; proxied by `koonj-ui` |
 | Transfer worker | `koonj-transfer-worker` | Internal |
 | RabbitMQ 4.2 | `rabbitmq` | Internal |
 | Notification worker | `koonj-notification-worker` | Internal |
-| Web console | `koonj-ui` | `KOONJ_UI_BIND:KOONJ_UI_PORT`, `0.0.0.0:80` by default |
+| Web console | `koonj-ui` | `KOONJ_UI_BIND:KOONJ_UI_PORT`, `0.0.0.0:80` by default. With HTTPS, also port `443`. |
 | FUSE gateway | `koonj-fuse` | `fuse` or `smb` profile |
 | SMB share | `koonj-smb` | `smb` profile, `KOONJ_SMB_BIND:445` |
 
@@ -134,6 +167,9 @@ When you scale `koonj-server`, the Nginx upstream in `koonj-ui` resolves replica
   </Card>
   <Card title="Transparent recall" icon="hard-drive" href="/installation/recall-gateway">
     Expose archived files through FUSE and SMB.
+  </Card>
+  <Card title="HTTPS and certificates" icon="lock" href="/configuration/https">
+    Renew certificates, encrypt internal connections, and trust a private CA.
   </Card>
   <Card title="Notifications" icon="bell" href="/configuration/notifications">
     Configure SMTP defaults and webhook delivery.

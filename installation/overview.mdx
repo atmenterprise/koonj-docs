@@ -30,7 +30,7 @@ Every Koonj installation runs the same container images. The methods differ in w
 | Default passwords | Replaced automatically | You change them in Keycloak |
 | Release verification | Automatic SHA-256 check | `sha256sum -c SHA256SUMS.txt` |
 | Upgrades | `koonj upgrade` with automatic backup and rollback | Manual, following [Upgrade Koonj](/operations/upgrades) |
-| TLS and public hostnames | Out of scope; serves plain HTTP. Use `publicUrls` behind your own proxy. | You add a TLS reverse proxy |
+| TLS and public hostnames | Out of scope; serves plain HTTP. Use `publicUrls` behind your own proxy. | [Built-in HTTPS](/configuration/https) with your certificates, or your own TLS proxy |
 | FUSE and SMB gateways | Optional on Linux; `koonj mount` on any platform | Optional on Linux |
 
 <Tip>
@@ -56,7 +56,7 @@ Both methods produce an ordinary Docker Compose project. You can start with the 
 | Docker | Docker Engine 24+ with Compose v2 (2.17+ for the `smb` profile) |
 | Memory | 4 GB minimum, 8 GB recommended |
 | Disk | 20 GB for the stack, plus capacity for your data |
-| Network | HTTPS reverse proxy for the console and Keycloak in production |
+| Network | In production, HTTPS for the console and Keycloak: a TLS certificate, or your own reverse proxy |
 
 ### Transparent recall gateway
 

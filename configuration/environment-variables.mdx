@@ -21,6 +21,28 @@ Defaults are the values in the packaged `.env.example` or, for settings not in t
 | `KOONJ_PUBLIC_UI_URL` | empty (`http://localhost`) | Public console URL for redirects and invitation links. **CLI** |
 | `KOONJ_CORS_ALLOWED_ORIGINS` | `http://localhost` | Comma-separated allowed browser origins. **CLI** |
 
+## HTTPS and certificates
+
+For Docker Compose deployments on releases later than 0.1.1. See [HTTPS and certificates](/configuration/https).
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `KOONJ_TLS_MODE` | `http`, or `redirect` with `docker-compose.tls.yml` | `http`, `both`, or `redirect` |
+| `KOONJ_UI_HTTPS_PORT` | `443` | Console HTTPS host port |
+| `KOONJ_TLS_CERT_DIR` | `./certs` | Host directory with the certificate and key |
+| `KOONJ_TLS_CERT_FILE` | `tls.crt` | PEM certificate and intermediates, relative to the certificate directory |
+| `KOONJ_TLS_KEY_FILE` | `tls.key` | Unencrypted PEM key, relative to the certificate directory |
+| `KOONJ_TLS_HSTS_MAX_AGE` | `0` | HSTS lifetime in seconds, in `redirect` mode only |
+| `KOONJ_PUBLIC_UI_HTTP_URL` | empty | Second console URL that Keycloak accepts, such as `http://localhost`. Used on the first realm import only. |
+| `KOONJ_KEYCLOAK_HTTPS_PORT` | `8543` | Keycloak HTTPS host port |
+| `KOONJ_KEYCLOAK_HTTPS_BIND` | `127.0.0.1` | Keycloak HTTPS bind address |
+| `KOONJ_KEYCLOAK_TLS_CERT_FILE` | `KOONJ_TLS_CERT_FILE` | Separate certificate for Keycloak |
+| `KOONJ_KEYCLOAK_TLS_KEY_FILE` | `KOONJ_TLS_KEY_FILE` | Separate key for Keycloak |
+| `KOONJ_TRUSTED_PROXIES` | empty | IP addresses or CIDR ranges of proxies in front of Koonj, separated by commas |
+| `KOONJ_FORWARD_HEADERS_STRATEGY` | `native` | How the API reads `X-Forwarded-*`: `native` (from proxies on private addresses), `framework` (from any client), or `none` |
+| `KOONJ_INTERNAL_TLS_DIR` | `./certs-internal` | Host directory with the certificates for `docker-compose.tls-internal.yml` |
+| `KOONJ_CA_BUNDLE_FILE` | `./ca-bundle.crt` | Host path of the private CAs for `docker-compose.ca.yml` |
+
 ## PostgreSQL
 
 | Variable | Default | Description |
@@ -28,7 +50,8 @@ Defaults are the values in the packaged `.env.example` or, for settings not in t
 | `KOONJ_DB_NAME` | `koonj` | Database name |
 | `KOONJ_DB_USERNAME` | `koonj` | Database user |
 | `KOONJ_DB_PASSWORD` | required | Database password. Fixed after first start. **CLI** |
-| `KOONJ_DB_URL` | `jdbc:postgresql://localhost:5432/koonj?reWriteBatchedInserts=true` | JDBC URL, for deployments outside Compose |
+| `KOONJ_DB_URL` | `jdbc:postgresql://localhost:5432/koonj?reWriteBatchedInserts=true` | JDBC URL. In Compose, leave it empty to use the bundled database. |
+| `KEYCLOAK_DB_URL` | empty | JDBC URL for Keycloak's database. Empty uses the bundled database. |
 | `KOONJ_DDL_AUTO` | `update` | Hibernate schema mode: `update`, `validate`, or `none` |
 | `KOONJ_DB_POOL_SIZE` | `20` | Maximum connections per API or worker instance |
 | `KOONJ_PG_PORT` | `5432` | Host port. **CLI** |
@@ -77,6 +100,7 @@ Defaults are the values in the packaged `.env.example` or, for settings not in t
 | `KOONJ_RABBITMQ_PASSWORD` | required | Broker password. Fixed after first start. **CLI** |
 | `KOONJ_RABBITMQ_VHOST` | `koonj` | Virtual host |
 | `KOONJ_RABBITMQ_SSL` | `false` | AMQP over TLS |
+| `KOONJ_RABBITMQ_CA_FILE` | empty | PEM file of CAs to trust for RabbitMQ, as a path in the containers. Empty uses the default trusted CAs. |
 
 ## Transfers
 
@@ -100,7 +124,7 @@ Defaults are the values in the packaged `.env.example` or, for settings not in t
 | `KOONJ_TRANSFER_EMBEDDED_JOBS` | `1` | Concurrency in embedded mode |
 | `KOONJ_S3_MAX_CONNECTIONS` | `64` | S3 connections per storage connection per instance |
 | `KOONJ_S3_CONNECTION_ACQUIRE_TIMEOUT` | `10m` | Wait for a pooled S3 connection |
-| `KOONJ_TRANSFER_RABBIT_HOST`, `_PORT`, `_USERNAME`, `_PASSWORD`, `_VHOST`, `_SSL` | `KOONJ_RABBITMQ_*` | Separate broker settings for transfers |
+| `KOONJ_TRANSFER_RABBIT_HOST`, `_PORT`, `_USERNAME`, `_PASSWORD`, `_VHOST`, `_SSL`, `_CA_FILE` | `KOONJ_RABBITMQ_*` | Separate broker settings for transfers |
 
 ## Storage authentication
 
@@ -112,7 +136,7 @@ Defaults are the values in the packaged `.env.example` or, for settings not in t
 | `KOONJ_STORAGE_LOCAL_ACTIVE_KEY` | empty | Active local key ID |
 | `KOONJ_STORAGE_LOCAL_KEYS` | empty | `id:base64-key` pairs |
 | `KOONJ_STORAGE_SECRET_CACHE_TTL` | `PT30S` | Credential cache lifetime (1–300 s) |
-| `KOONJ_STORAGE_ALLOW_INSECURE_ENDPOINTS` | `false` | Allow HTTP S3 endpoints. The packaged Compose file sets it to `true`. |
+| `KOONJ_STORAGE_ALLOW_INSECURE_ENDPOINTS` | `false` | Allow HTTP storage endpoints. Up to release 0.1.1, Compose ignored this and always used `true`. |
 | `KOONJ_AWS_ALLOW_DEFAULT_CHAIN` | `true` | Allow the deployment's own AWS credentials |
 | `KOONJ_AWS_EXTERNAL_ID_NAMESPACE` | empty | UUID for customer role external IDs |
 | `KOONJ_AWS_SECRETS_REGION` | empty | Enables `aws-sm:` secret references |

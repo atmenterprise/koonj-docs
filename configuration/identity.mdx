@@ -20,12 +20,12 @@ Koonj uses Keycloak for sign-in. The deployment imports the `koonj` realm from `
     Set `KOONJ_CORS_ALLOWED_ORIGINS` to the console origin. It accepts a comma-separated list of explicit origins.
   </Step>
   <Step title="Expose Keycloak to browsers">
-    Serve the console and Keycloak over HTTPS. Make Keycloak reachable through your reverse proxy, or set `KOONJ_KEYCLOAK_BIND` to the right host interface.
+    Serve the console and Keycloak over [HTTPS](/configuration/https), with Koonj's own certificates or your reverse proxy. Browser sign-in over HTTP works on `localhost` only. If Koonj serves HTTPS, set `KOONJ_KEYCLOAK_HTTPS_BIND` to the right host interface.
   </Step>
 </Steps>
 
 <Warning>
-Keycloak skips the import when the realm already exists. Changing `KOONJ_PUBLIC_UI_URL` later doesn't update an installed realm. Update **Valid redirect URIs** and **Valid post logout redirect URIs** on the `koonj-ui` client in the Keycloak Admin Console instead. The koonj CLI does this for you when you change `host`, `ports.ui`, or `publicUrls.ui`.
+Keycloak skips the import when the realm already exists. Changing `KOONJ_PUBLIC_UI_URL` later doesn't update an installed realm. Update **Valid redirect URIs** and **Valid post logout redirect URIs** on the `koonj-ui` client in the Keycloak Admin Console instead. The koonj CLI does this for you when you change `host`, `ports.ui`, or `publicUrls.ui`. See [Move an existing installation to HTTPS](/configuration/https#move-an-existing-installation-to-https).
 </Warning>
 
 ## Realm contents

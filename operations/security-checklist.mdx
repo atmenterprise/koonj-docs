@@ -17,7 +17,9 @@ Work through this checklist before you expose a deployment beyond your own machi
 
 ## Network
 
-- [ ] Serve the console and Keycloak over HTTPS through a reverse proxy.
+- [ ] Serve the console and Keycloak over [HTTPS](/configuration/https), with `KOONJ_TLS_MODE=redirect` or your own TLS proxy.
+- [ ] Restrict access to private key files, and plan certificate renewal before they expire.
+- [ ] Behind a proxy, list only its addresses in `KOONJ_TRUSTED_PROXIES`.
 - [ ] Keep PostgreSQL bound to `127.0.0.1`, or behind firewall rules.
 - [ ] Keep RabbitMQ, the API, and worker ports on the internal network.
 - [ ] Restrict the Keycloak administration console to an internal network.
@@ -34,14 +36,14 @@ Work through this checklist before you expose a deployment beyond your own machi
 
 - [ ] Prefer workload identity or customer IAM roles over stored access keys.
 - [ ] If you store access keys, use `aws-kms` or a local wrapping key held in escrow outside the database and its backups.
-- [ ] Override the packaged `KOONJ_STORAGE_ALLOW_INSECURE_ENDPOINTS: "true"` to `"false"` for `koonj-server` and `koonj-transfer-worker` so only HTTPS S3 endpoints are accepted.
+- [ ] Keep `KOONJ_STORAGE_ALLOW_INSECURE_ENDPOINTS=false` in `.env`, so new connections need HTTPS endpoints. On release 0.1.1 and earlier, override it for `koonj-server` and `koonj-transfer-worker` with a Compose file.
 - [ ] In shared deployments, set `KOONJ_AWS_ALLOW_DEFAULT_CHAIN=false` and restrict worker egress to approved storage.
 - [ ] Trust only the connector release key in `KOONJ_CONNECTOR_TRUSTED_KEYS`, and keep `KOONJ_CONNECTOR_ALLOW_UNSIGNED=false`.
 - [ ] Use dedicated roots, buckets, or prefixes per project, and dedicate archive prefixes to Koonj.
 
 ## Database
 
-- [ ] Enable SSL for PostgreSQL connections.
+- [ ] [Encrypt PostgreSQL and RabbitMQ connections](/configuration/https#encrypt-postgresql-and-rabbitmq-connections) if they leave the host.
 - [ ] Restrict access to the database, which holds encrypted credentials and notification secrets.
 - [ ] Consider `KOONJ_DDL_AUTO=validate` after the initial schema is created, and apply release migrations yourself.
 - [ ] Back up the Koonj and Keycloak databases, and test restores.
