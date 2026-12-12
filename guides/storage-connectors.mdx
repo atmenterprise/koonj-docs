@@ -3,14 +3,18 @@ title: "Install storage connectors"
 sidebarTitle: "Storage connectors"
 description: "Download signed storage connectors from the public catalog, install them in Koonj, and enable them in your projects."
 keywords: ["connectors", "connector catalog", "Azure Blob", "Google Cloud Storage", "SharePoint", "Google Drive", "Databricks", "HDFS", "bundle"]
-icon: "plug"
+icon: "/logo/storage-connectors.svg"
 ---
 
 Koonj reaches storage through **connectors**. Each connector is a signed `.connector.zip` bundle that you can add, upgrade, or remove without reinstalling Koonj.
 
-<Card title="Browse the storage connector catalog" icon="download" href="https://storage-connectors.appsthatmatter.uk" horizontal>
+<Card title="Browse the storage connector catalog" icon="/logo/storage-connectors.svg" href="https://storage-connectors.appsthatmatter.uk" horizontal>
   See every published connector and version, with its SHA-256 and a download link.
 </Card>
+
+<Frame caption="The catalog lists each connector with its versions, size, signer, SHA-256, and download link.">
+  <img src="/images/koonj-screenshots/11-storage-connector-catalog.png" alt="Storage Connector Catalog website with a connector filter and connector cards listing presets, capabilities, and downloadable versions" />
+</Frame>
 
 <Note>
 Installable connectors need a Koonj release later than 0.1.1. If an administrator doesn't see **Administration → Connectors**, [upgrade Koonj](/operations/upgrades) first.
