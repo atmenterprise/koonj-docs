@@ -117,6 +117,21 @@ Defaults are the values in the packaged `.env.example` or, for settings not in t
 | `KOONJ_AWS_EXTERNAL_ID_NAMESPACE` | empty | UUID for customer role external IDs |
 | `KOONJ_AWS_SECRETS_REGION` | empty | Enables `aws-sm:` secret references |
 
+## Storage connectors
+
+Set the same values on the API and every transfer worker. See [Install storage connectors](/guides/storage-connectors).
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `KOONJ_CONNECTOR_CATALOG_URL` | empty | HTTPS URL of the signed catalog index: `https://atmenterprise.github.io/storage-connectors/catalog.json`. Leave empty for offline deployments. |
+| `KOONJ_CONNECTOR_TRUSTED_KEYS` | empty | Ed25519 public keys trusted to sign catalogs and bundles, as base64 and separated by commas |
+| `KOONJ_CONNECTOR_ALLOW_UPLOAD` | `true` | Let administrators upload signed bundles |
+| `KOONJ_CONNECTOR_ALLOW_UNSIGNED` | `false` | Accept unsigned bundles. Development only. |
+| `KOONJ_STORAGE_HOST_ALLOWLIST` | empty | Hosts that storage endpoints and the catalog may use: `host` or `*.domain`, separated by commas. Empty allows any host. |
+| `KOONJ_AZURE_ALLOW_DEFAULT_CREDENTIAL` | `false` | Let connections use the deployment's own Azure identity |
+| `KOONJ_GCP_ALLOW_ADC` | `false` | Let connections use the deployment's Google Application Default Credentials |
+| `KOONJ_CONNECTOR_<ID>_<SETTING>` | connector default | Tune one connector, for example `KOONJ_CONNECTOR_GCS_CHUNK_SIZE` |
+
 ## Notifications
 
 | Variable | Default | Description |

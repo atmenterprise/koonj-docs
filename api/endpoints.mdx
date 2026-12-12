@@ -44,6 +44,22 @@ Prefix these paths with `/api/v1`. For authorization and examples, see the [API 
 
 Connection writes require `name`, `providerType`, `role`, and `basePathOrBucket`. Provider types are `LOCAL`, `NAS`, `SMB`, `AWS_S3`, `MINIO`, `RUSTFS`, `SCALITY`, and `CUSTOM_S3`. Roles are `SOURCE`, `TARGET`, and `BOTH`. Depending on the provider, you can also supply `endpointUrl`, `region`, `authMode`, `credentials` (`accessKeyId` and `secretAccessKey`), `secretRef`, `awsRoleArn`, `objectPrefix`, `pathStyleAccessEnabled`, and `active`. Unsupported fields are rejected. Authentication modes are `HOST_IDENTITY`, `AWS_DEFAULT_CHAIN`, `AWS_ASSUME_ROLE`, `ENCRYPTED_CREDENTIALS`, and `SECRET_REF`.
 
+For other connectors, send `connectorId`, `preset`, and `options` instead of `providerType`, and credentials as `kind` and `fields`. See the [example](/guides/storage-connectors#connect-databricks-or-hdfs).
+
+## Storage connectors
+
+| Method and path | Behavior |
+| --- | --- |
+| `GET /connectors` | List the connectors the project can see. Use `enabledOnly=true` for those it can use. |
+| `GET /connectors/catalog` | List every bundle in the signed catalog, with download URLs. |
+| `PUT /connectors/{id}/enabled` | Enable or disable a connector for the project using `enabled`, with an optional `pinnedVersion`. |
+| `GET /admin/connectors` | List installed connectors and catalog versions. |
+| `POST /admin/connectors` | Install from the catalog using JSON with `id` and an optional `version`, or upload a bundle as the multipart field `bundle`. |
+| `POST /admin/connectors/{id}/upgrade` | Install the newest catalog version, or the one in the `version` query parameter. |
+| `DELETE /admin/connectors/{id}` | Remove every version, or the one in the `version` query parameter. |
+
+The `/admin/connectors` writes need a signed-in administrator and refuse API keys. See [Install storage connectors](/guides/storage-connectors).
+
 ## Transfers and jobs
 
 | Method and path | Behavior |

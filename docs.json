@@ -57,6 +57,7 @@
               "guides/user",
               "guides/administration",
               "guides/ai-assistants",
+              "guides/storage-connectors",
               "guides/connect-storage"
             ]
           },

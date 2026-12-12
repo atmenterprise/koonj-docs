@@ -27,6 +27,11 @@ icon: "circle-question"
 <AccordionGroup>
   <Accordion title="Which storage does Koonj support?">
     Mounted storage (local directories, NAS, and SMB/CIFS shares mounted on the host) and S3-compatible object storage: Amazon S3, MinIO, RustFS, Scality, LocalStack, and other S3-compatible endpoints.
+
+    Releases later than 0.1.1 can also archive to Google Cloud Storage, Azure, SharePoint, Google Drive, Databricks, and HDFS with [installable connectors](/guides/storage-connectors).
+  </Accordion>
+  <Accordion title="Where do I download storage connectors?">
+    From the [storage connector catalog](https://storage-connectors.appsthatmatter.uk). An administrator can also install them inside Koonj, under **Administration → Connectors**. See [Install storage connectors](/guides/storage-connectors).
   </Accordion>
   <Accordion title="Does Koonj copy my files when it scans?">
     No. A scan records metadata, such as path, size, timestamps, and attributes, in the catalog. File contents move only when you run an archive or recall.

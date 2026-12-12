@@ -1,0 +1,178 @@
+---
+title: "Install storage connectors"
+sidebarTitle: "Storage connectors"
+description: "Download signed storage connectors from the public catalog, install them in Koonj, and enable them in your projects."
+keywords: ["connectors", "connector catalog", "Azure Blob", "Google Cloud Storage", "SharePoint", "Google Drive", "Databricks", "HDFS", "bundle"]
+icon: "plug"
+---
+
+Koonj reaches storage through **connectors**. Each connector is a signed `.connector.zip` bundle that you can add, upgrade, or remove without reinstalling Koonj.
+
+<Card title="Browse the storage connector catalog" icon="download" href="https://storage-connectors.appsthatmatter.uk" horizontal>
+  See every published connector and version, with its SHA-256 and a download link.
+</Card>
+
+<Note>
+Installable connectors need a Koonj release later than 0.1.1. If an administrator doesn't see **Administration → Connectors**, [upgrade Koonj](/operations/upgrades) first.
+</Note>
+
+## Available connectors
+
+| Connector | Storage | Use in Koonj |
+| --- | --- | --- |
+| `local` | Local folders, NAS, and NFS mounts | Archive source. Built in. |
+| `smb` | SMB shares mounted on the host | Archive source |
+| `s3` | Amazon S3, MinIO, RustFS, Scality, and other S3-compatible stores | Archive target |
+| `gcs` | Google Cloud Storage | Archive target |
+| `azure-blob` | Azure Blob Storage and ADLS Gen2 | Archive target |
+| `sharepoint` | SharePoint Online and OneDrive for Business | Archive target |
+| `google-drive` | Google Drive folders and shared drives | Archive target |
+| `databricks` | Unity Catalog volumes and DBFS | Archive target. [Add connections through the API](#connect-databricks-or-hdfs). |
+| `hdfs` | HDFS through WebHDFS, HttpFS, or Knox | Archive target. [Add connections through the API](#connect-databricks-or-hdfs). |
+
+A new installation includes only `local`, so install `s3` before you connect S3-compatible storage. When you upgrade from an earlier release, Koonj installs `s3` and `smb` for you if existing connections use them.
+
+Koonj archives from a source to a target, and recalls from a target to a source. For each connector's location, options, credentials, and permissions, see the [connector guides](https://github.com/atmenterprise/storage-connectors/tree/main/docs/connectors).
+
+## Before you start
+
+- Installing connectors needs `KOONJ_ADMIN` and a signed-in browser session. Koonj refuses API keys and machine clients, because connectors run inside the server.
+- Enabling a connector in a project needs the `CONNECTOR_ENABLE` permission.
+- Connections that store credentials need a [wrapping key](/configuration/storage-authentication#encrypt-credentials-before-storing-them).
+
+## Trust the release key
+
+Koonj installs only bundles signed by a key you trust. Do this once, whether you install from the catalog or upload bundles.
+
+<Steps>
+  <Step title="Get the release key">
+    Download the public key and print it in the format Koonj expects:
+
+    ```bash
+    curl -fsSL https://atmenterprise.github.io/storage-connectors/release-keys.pub \
+      | grep -v '^-----' | paste -sd, -
+    ```
+  </Step>
+  <Step title="Configure Koonj">
+    Set the key and the catalog address. Leave out the catalog address if the deployment has no internet access.
+
+    <CodeGroup>
+    ```bash koonj CLI
+    koonj config set KOONJ_CONNECTOR_TRUSTED_KEYS "<release key>" --no-apply
+    koonj config set KOONJ_CONNECTOR_CATALOG_URL https://atmenterprise.github.io/storage-connectors/catalog.json
+    ```
+    ```properties Docker Compose .env
+    KOONJ_CONNECTOR_TRUSTED_KEYS=<release key>
+    KOONJ_CONNECTOR_CATALOG_URL=https://atmenterprise.github.io/storage-connectors/catalog.json
+    ```
+    </CodeGroup>
+
+    The API and every transfer worker need the same values. The CLI applies them for you. With Docker Compose, run:
+
+    ```bash
+    docker compose up -d koonj-server koonj-transfer-worker
+    ```
+  </Step>
+</Steps>
+
+<Note>
+If you set `KOONJ_STORAGE_HOST_ALLOWLIST`, add `atmenterprise.github.io`, `github.com`, and `*.githubusercontent.com` so Koonj can reach the catalog and its downloads.
+</Note>
+
+## Install a connector
+
+<Tabs>
+  <Tab title="From the catalog">
+    Use this when Koonj can reach the internet.
+
+    1. Open **Administration → Connectors**.
+    2. Find the connector and click **Install**.
+
+    Koonj downloads the bundle, checks it, and confirms when it is installed.
+  </Tab>
+  <Tab title="Download and upload">
+    Use this for offline deployments, or to review a bundle first.
+
+    1. Open the [connector catalog](https://storage-connectors.appsthatmatter.uk) on a computer with internet access.
+    2. Download the connector's `.connector.zip` file. Don't unzip it.
+    3. Optionally, [verify the download](#verify-a-download).
+    4. In Koonj, open **Administration → Connectors** and click **Upload bundle**.
+    5. Select the file.
+
+    Bundles can be up to 256 MB. If **Upload bundle** is missing, the deployment sets `KOONJ_CONNECTOR_ALLOW_UPLOAD=false`.
+  </Tab>
+</Tabs>
+
+You install each connector once. Transfer workers load it from the Koonj database, so you don't copy it to them.
+
+## Enable it and add a connection
+
+<Steps>
+  <Step title="Enable the connector">
+    In each project that needs it, open **Projects → Storage connectors** and select **Enabled**. Built-in connectors are always enabled.
+  </Step>
+  <Step title="Add a connection">
+    Open **Management → Storage connections → Add connection** and choose the storage type. Fill in the form, click **Test connection**, then click **Add connection**.
+  </Step>
+</Steps>
+
+### Connect Databricks or HDFS
+
+The connection form doesn't have an endpoint field for these connectors yet, and both need one. Enable the connector, then create the connection through the API with `endpointUrl`:
+
+```bash
+curl -fsS "$KOONJ_URL/api/v1/connections" \
+  -H "Authorization: Bearer $KOONJ_ACCESS_TOKEN" \
+  -H "X-Koonj-Project: $PROJECT_ID" \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "name": "Databricks archive",
+    "connectorId": "databricks",
+    "preset": "volume",
+    "role": "TARGET",
+    "basePathOrBucket": "/Volumes/main/archive/files",
+    "endpointUrl": "https://adb-123.4.azuredatabricks.net",
+    "authMode": "ENCRYPTED_CREDENTIALS",
+    "credentials": {
+      "kind": "personal-access-token",
+      "fields": { "token": "<token>" }
+    }
+  }'
+```
+
+For HDFS presets, endpoints, and credential types, see the [HDFS connector guide](https://github.com/atmenterprise/storage-connectors/blob/main/docs/connectors/hdfs.md).
+
+## Verify a download
+
+Koonj checks every bundle's signature when you install it. To check one yourself, use the verification tool from the same release. It needs Java 21 or newer.
+
+```bash
+VERSION=0.1.1
+CONNECTOR=gcs
+BASE=https://github.com/atmenterprise/storage-connectors/releases/download/v$VERSION
+
+curl -fLO "$BASE/$CONNECTOR-$VERSION.connector.zip"
+curl -fLO "$BASE/release-keys.pub"
+curl -fLO "$BASE/storage-connector-bundle-$VERSION-tool.jar"
+java -jar "storage-connector-bundle-$VERSION-tool.jar" verify \
+  --trusted-keys release-keys.pub "$CONNECTOR-$VERSION.connector.zip"
+```
+
+The command prints the connector, its version, and its SHA-256. Compare the SHA-256 with the catalog.
+
+## Upgrade or remove a connector
+
+- **Upgrade:** in **Administration → Connectors**, click **Upgrade to** next to the new version, or upload a newer bundle. New jobs use the newest version. Running jobs finish on the version they started with.
+- **Stay on one version:** call `PUT /api/v1/connectors/{id}/enabled` with `{"enabled": true, "pinnedVersion": "0.1.1"}` in the project.
+- **Remove:** click **Remove** next to the version. Koonj refuses to remove a connector's last version while connections use it, or any version a project is pinned to.
+
+## Troubleshoot
+
+| Message or symptom | What to do |
+| --- | --- |
+| `Signed by key …, which is not trusted` | Set `KOONJ_CONNECTOR_TRUSTED_KEYS` to the [release key](#trust-the-release-key) on the API and workers. |
+| `The host … is not in the allowlist` | Add the host to `KOONJ_STORAGE_HOST_ALLOWLIST`. |
+| `No connector catalog is configured` | Set `KOONJ_CONNECTOR_CATALOG_URL`, or upload the bundle. |
+| `The connector catalog returned HTTP 404` | Use the `atmenterprise.github.io` address above, which ends in `catalog.json`. The catalog website isn't the catalog index. |
+| **Needs a newer Koonj** | [Upgrade Koonj](/operations/upgrades), or install an earlier version of the connector. |
+| The storage type shows **Not enabled** | Enable the connector under **Projects → Storage connectors**. |

@@ -41,6 +41,10 @@ A **storage connection** registers a location Koonj can read from or write to.
 
 Mounted paths must be visible to the API and the transfer workers at the same location. In the Docker deployment, that location is under `/mnt/koonj`.
 
+### Storage connectors
+
+A **connector** is the signed plugin that lets Koonj use one kind of storage. Local, NAS, and NFS storage is built in. Administrators install others from the [connector catalog](https://storage-connectors.appsthatmatter.uk), and each project enables the ones it needs. See [Install storage connectors](/guides/storage-connectors).
+
 ## Catalog
 
 The **catalog** is Koonj's inventory of files and folders. A **scan** walks a storage location and records each file's path, size, timestamps, and attributes. You can browse the catalog, search it, and attach tags and name-value properties to files and folders.
